@@ -2,6 +2,23 @@ version: "3.8"
 
 services:
 
+  # ── Angular Frontend ─────────────────────────────────────────────────────────
+  mmbl-portal:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: mmbl-portal
+    ports:
+      - "4200:80"
+    environment:
+      KEYCLOAK_URL:    "${KEYCLOAK_URL:-https://keycloak-up.octans.ai}"
+      KEYCLOAK_REALM:  "${KEYCLOAK_REALM:-mmbl-realm}"
+      KEYCLOAK_CLIENT: "${KEYCLOAK_CLIENT:-mmbl-angular}"
+      API_URL:         "${API_URL:-https://k-client.octans.ai/mmbl/api/v1}"
+      API_BASE_URL:    "${API_BASE_URL:-https://k-client.octans.ai/mmbl/api/v1}"
+      MOCK_AUTH:       "${MOCK_AUTH:-false}"
+    restart: unless-stopped
+
   openldap:
     image: osixia/openldap:1.5.0
     container_name: openldap
