@@ -8,8 +8,8 @@ export const keycloakConfig: KeycloakConfig = {
 };
 
 export const keycloakInitOptions: KeycloakInitOptions = {
-  flow:              'standard',   // Authorization Code Flow + PKCE
-  pkceMethod:        'S256',
-  onLoad:            'check-sso',
-  checkLoginIframe:  false,        // disables iframe → fixes CSP error
+  flow:             'standard',
+  pkceMethod:       'S256',
+  onLoad:           'login-required',  // redirects to KC login if not authenticated; no iframe probe
+  checkLoginIframe: false,
 };

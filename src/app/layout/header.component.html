@@ -1,46 +1,49 @@
 <!-- ═══════════════════════════════════════════════════════════════════════════
-  MMBL Unified Header — Logo + Horizontal Nav + Right Icons, all in one bar
-  Sidebar is commented out below; layout.component handles the shell.
+  MMBL Header — Healix-style: transparent bar, chip nav, gradient active tab
   ═══════════════════════════════════════════════════════════════════════════ -->
 <header class="mmbl-header">
 
   <!-- LEFT: Logo -->
   <div class="header-logo">
     <div class="logo-icon">
-      <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
-        <rect width="22" height="22" rx="6" fill="#DC2626"/>
-        <path d="M4 16V8l4 5 3-4 3 4 4-5v8" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <svg width="26" height="26" viewBox="0 0 26 26" fill="none">
+        <defs>
+          <linearGradient id="mmblLogoGrad" x1="0" y1="0" x2="26" y2="26" gradientUnits="userSpaceOnUse">
+            <stop offset="0%"  stop-color="#E11D48"/>
+            <stop offset="50%" stop-color="#7C3AED"/>
+            <stop offset="100%" stop-color="#2563EB"/>
+          </linearGradient>
+        </defs>
+        <rect width="26" height="26" rx="7" fill="url(#mmblLogoGrad)"/>
+        <path d="M6 19V9l3.5 5L13 8l3.5 6L20 9v10" stroke="white" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
     </div>
-    <div class="logo-text">
-      <span class="logo-mmbl">MMBL</span>
-      <span class="logo-sub">Portal</span>
-    </div>
+    <span class="logo-text">MMBL</span>
   </div>
 
-  <!-- CENTER: Horizontal scrollable nav with 5 visible items -->
+  <!-- CENTER: Chip nav with scroll arrows -->
   <div class="header-nav-wrapper">
     <button
       class="nav-scroll-btn left"
       [class.visible]="canScrollLeft"
       (click)="scrollNav(-1)"
-      aria-label="Scroll nav left"
+      aria-label="Scroll left"
     >
       <mat-icon>chevron_left</mat-icon>
     </button>
 
-    <nav class="header-nav" #navScroll>
+    <nav class="header-nav" #navScroll (scroll)="updateScrollState()">
       @for (item of navItems(); track item.path) {
         <a
-          class="nav-item"
+          class="nav-chip"
           [class.active]="isActive(item.path)"
           [routerLink]="item.path"
-          (click)="onNavClick(item)"
         >
+          <!-- <mat-icon class="chip-icon">{{ item.icon }}</mat-icon> -->
+          <span class="chip-label">{{ item.label }}</span>
           @if (item.badge && item.badge > 0) {
-            <span class="nav-badge">{{ item.badge }}</span>
+            <span class="chip-badge">{{ item.badge }}</span>
           }
-          {{ item.label }}
         </a>
       }
     </nav>
@@ -49,23 +52,22 @@
       class="nav-scroll-btn right"
       [class.visible]="canScrollRight"
       (click)="scrollNav(1)"
-      aria-label="Scroll nav right"
+      aria-label="Scroll right"
     >
       <mat-icon>chevron_right</mat-icon>
     </button>
   </div>
 
-  <!-- RIGHT: Icons -->
+  <!-- RIGHT: Actions — notifications, theme, avatar only -->
   <div class="header-actions">
 
     <!-- Notifications -->
     <button
       class="action-btn"
-      [class.has-badge]="unreadCount() > 0"
       [matMenuTriggerFor]="notificationMenu"
       [attr.aria-label]="'Notifications: ' + unreadCount() + ' unread'"
     >
-      <mat-icon>notifications_outlined</mat-icon>
+      <mat-icon>notifications_none</mat-icon>
       @if (unreadCount() > 0) {
         <span class="badge">{{ unreadCount() }}</span>
       }
@@ -80,19 +82,8 @@
       }
     </button>
 
-    <!-- Export / Calendar / Fullscreen (matching screenshot) -->
-    <button class="action-btn" aria-label="Export">
-      <mat-icon>ios_share</mat-icon>
-    </button>
-    <button class="action-btn" aria-label="Calendar">
-      <mat-icon>calendar_today</mat-icon>
-    </button>
-    <button class="action-btn" aria-label="Expand">
-      <mat-icon>open_in_full</mat-icon>
-    </button>
-
     <!-- User avatar -->
-    <button class="user-btn" [matMenuTriggerFor]="userMenu">
+    <button class="user-btn" [matMenuTriggerFor]="userMenu" aria-label="User menu">
       <div class="user-avatar">{{ userInitials() }}</div>
     </button>
 

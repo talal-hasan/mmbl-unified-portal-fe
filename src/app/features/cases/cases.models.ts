@@ -34,6 +34,14 @@ export interface SimilarCaseRef {
   caseId: string;
   title: string;
   score: number; // 0–100
+  // Fields used for side-by-side comparison (Point 9 overlay)
+  customerName?: string;
+  cnic?: string;
+  phone?: string;
+  accountNumber?: string;
+  referenceNumber?: string;
+  status?: string;       // current status of the existing case
+  matchedOn?: string[];  // which fields drove the score, e.g. ['cnic','phone']
 }
 
 // ─── Draft Case (FRS EM-01, CC-03) ───────────────────────────────────────────
@@ -51,8 +59,16 @@ export interface DraftCase {
   body?: string;            // email body preview
   attachments?: DraftAttachment[];
   ocrExtracted?: OcrExtractedData;
+  ocrStatus: OcrStatus;     // OCR processing state (FRS OC-01)
   status: 'Pending' | 'Merged' | 'Confirmed' | 'Rejected';
 }
+
+// OCR processing lifecycle for a draft (FRS OC-01, OC-02)
+//   'Pending'    → queued, not started
+//   'InProgress' → extraction running
+//   'Completed'  → done, confidence score available
+//   'Failed'     → extraction failed, can be re-requested
+export type OcrStatus = 'Pending' | 'InProgress' | 'Completed' | 'Failed';
 
 export interface DraftAttachment {
   name: string;
@@ -69,6 +85,7 @@ export interface OcrExtractedData {
   accountNumber?: string;
   referenceNumber?: string; // e.g. IBFT Ref#
   confidence?: number;      // overall OCR confidence 0–100
+  extractedText?: string;   // raw OCR text output (shown in detail page)
 }
 
 // ─── Stats shown in KPI cards above draft queue ───────────────────────────────

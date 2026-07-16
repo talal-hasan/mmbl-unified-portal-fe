@@ -1,0 +1,129 @@
+<div class="identifier-table-block">
+
+  <!-- Header -->
+  <div class="it-header">
+    <div class="it-title">
+      <mat-icon>{{ icon }}</mat-icon>
+      <span>{{ label }}</span>
+      @if (rows.length > 0) {
+        <span class="it-count">{{ validCount() }}/{{ rows.length }} valid</span>
+      }
+    </div>
+    <button class="it-add" (click)="addRow()" matTooltip="Add a row">
+      <mat-icon>add</mat-icon> Add Row
+    </button>
+  </div>
+
+  <!-- Drop zone wrapping the table -->
+  <div
+    class="it-dropzone"
+    [class.drag-over]="isDragOver()"
+    (dragover)="onDragOver($event)"
+    (dragleave)="onDragLeave()"
+    (drop)="onDrop($event)"
+    (paste)="onPaste($event)"
+    tabindex="0"
+  >
+    @if (rows.length === 0) {
+      <div class="it-empty">
+        <mat-icon>{{ icon }}</mat-icon>
+        <p>Drag extracted values here, paste multiple lines, or click <strong>Add Row</strong></p>
+      </div>
+    } @else {
+      <table class="it-table">
+        <thead>
+          <tr>
+            <th class="it-col-num">#</th>
+            <th>Value</th>
+            <th class="it-col-match">OCR Match</th>
+            <th class="it-col-action"></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of rows; track trackById($index, row)) {
+            <tr [class.invalid]="row.value && !row.valid">
+              <td class="it-col-num">{{ $index + 1 }}</td>
+              <td>
+                <input
+                  class="it-input"
+                  [class.invalid]="row.value && !row.valid"
+                  [ngModel]="row.value"
+                  (ngModelChange)="onCellEdit(row, $event)"
+                  (paste)="onPaste($event)"
+                  [placeholder]="'Enter ' + label"
+                />
+                @if (row.value && !row.valid) {
+                  <mat-icon class="it-invalid-icon" matTooltip="Invalid format">error_outline</mat-icon>
+                }
+              </td>
+              <td class="it-col-match">
+                @if (row.source === 'ocr' && row.ocrMatch) {
+                  <span class="it-ocr-badge">{{ row.ocrMatch }}% Verified</span>
+                } @else if (row.valid) {
+                  <span class="it-ok-badge"><mat-icon>check</mat-icon></span>
+                } @else {
+                  <span class="it-dash">—</span>
+                }
+              </td>
+              <td class="it-col-action">
+                <button class="it-del" (click)="deleteRow(row.id)" matTooltip="Remove row">
+                  <mat-icon>close</mat-icon>
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  </div>
+
+  <!-- Confirm popover for non-trivial imports -->
+  @if (pendingResult(); as result) {
+    <div class="it-confirm-overlay" (click)="cancelImport()">
+      <div class="it-confirm" (click)="$event.stopPropagation()">
+        <div class="it-confirm-head">
+          <mat-icon>playlist_add_check</mat-icon>
+          <h4>Import {{ label }}</h4>
+        </div>
+
+        <div class="it-confirm-summary">
+          <span class="chip valid">{{ result.validCount }} to add</span>
+          @if (result.duplicateCount > 0) {
+            <span class="chip dup">{{ result.duplicateCount }} duplicate</span>
+          }
+          @if (result.invalidCount > 0) {
+            <span class="chip invalid">{{ result.invalidCount }} invalid</span>
+          }
+          @if (result.isTabular) {
+            <span class="chip tabular">tabular data detected</span>
+          }
+        </div>
+
+        <div class="it-confirm-list">
+          @for (v of result.values; track $index) {
+            <div class="it-confirm-row"
+                 [class.dup]="v.duplicate"
+                 [class.invalid]="!v.valid">
+              <mat-icon class="row-status">
+                {{ !v.valid ? 'error_outline' : v.duplicate ? 'content_copy' : 'check_circle' }}
+              </mat-icon>
+              <span class="row-value">{{ v.normalized || v.raw }}</span>
+              <span class="row-note">
+                @if (!v.valid) { {{ v.reason }} }
+                @else if (v.duplicate) { already added }
+                @else { will be added }
+              </span>
+            </div>
+          }
+        </div>
+
+        <div class="it-confirm-actions">
+          <button class="btn-ghost" (click)="cancelImport()">Cancel</button>
+          <button class="btn-dark" (click)="confirmImport()" [disabled]="result.validCount === 0">
+            Add {{ result.validCount }} value{{ result.validCount === 1 ? '' : 's' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+</div>

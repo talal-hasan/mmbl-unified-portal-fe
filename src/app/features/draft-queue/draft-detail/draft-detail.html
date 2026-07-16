@@ -1,0 +1,505 @@
+<!-- ════════════════════════════════════════════════════════════
+     Draft Case Detail — full routed page
+     ════════════════════════════════════════════════════════════ -->
+
+<!-- Loading -->
+@if (loading()) {
+  <div class="dd-loading">
+    <mat-spinner diameter="40"></mat-spinner>
+    <p>Loading draft case…</p>
+  </div>
+}
+
+<!-- Error -->
+@if (error() && !loading()) {
+  <div class="dd-error">
+    <mat-icon>error_outline</mat-icon>
+    <h3>Could not load draft case</h3>
+    <p>{{ error() }}</p>
+    <div class="dd-error-actions">
+      <button class="btn-ghost" (click)="svc.load(caseNo)">Retry</button>
+      <button class="btn-dark" (click)="goBack()">Back to Queue</button>
+    </div>
+  </div>
+}
+
+<!-- Main content -->
+@if (detail(); as d) {
+<div class="dd-page">
+
+  <!-- ══ TOP ACTION BAR ══ -->
+  <div class="dd-topbar">
+    <div class="dd-topbar-left">
+      <button class="back-btn" (click)="goBack()" matTooltip="Back to Draft Queue">
+        <mat-icon>arrow_back</mat-icon>
+      </button>
+      <div class="case-badge draft">DRAFT</div>
+      <span class="case-number">{{ d.caseNo }}</span>
+      <span class="priority-chip {{ priorityClass(d.priority) }}">
+        <mat-icon>flag</mat-icon> {{ priorityLabel(d.priority) }}
+      </span>
+      <span class="status-chip">{{ d.caseStatus }}</span>
+    </div>
+
+    <div class="dd-topbar-actions">
+      <!-- Assign to department -->
+      <button class="tb-btn ghost" [matMenuTriggerFor]="assignMenu">
+        <mat-icon>group_add</mat-icon> Assign to Dept
+      </button>
+      <mat-menu #assignMenu="matMenu">
+        @for (dept of departments; track dept) {
+          <button mat-menu-item (click)="assignToDept(dept)">
+            <mat-icon>corporate_fare</mat-icon> {{ dept }}
+          </button>
+        }
+      </mat-menu>
+
+      <!-- Confirm as new -->
+      <button class="tb-btn green" (click)="confirmAsNew()">
+        <mat-icon>add_circle</mat-icon> Confirm as New Case
+      </button>
+
+      <!-- More -->
+      <button class="tb-btn icon" [matMenuTriggerFor]="moreMenu" matTooltip="More actions">
+        <mat-icon>more_vert</mat-icon>
+      </button>
+      <mat-menu #moreMenu="matMenu">
+        <button mat-menu-item (click)="rejectDraft()">
+          <mat-icon>delete_outline</mat-icon> Reject Draft
+        </button>
+      </mat-menu>
+    </div>
+  </div>
+
+  <!-- ══ CASE HEADER ══ -->
+  <div class="dd-header">
+    <div class="dd-header-main">
+      <h1 class="dd-title">{{ d.emailData.subject }}</h1>
+      <p class="dd-meta">
+        <mat-icon>person_outline</mat-icon> From: {{ d.emailData.sender }}
+        <span class="sep">·</span>
+        <mat-icon>schedule</mat-icon> Created: {{ formatDate(d.caseData.createdAt) }}
+        @if (d.caseData.updatedAt !== d.caseData.createdAt) {
+          <span class="sep">·</span>
+          <mat-icon>update</mat-icon> Updated: {{ formatDate(d.caseData.updatedAt) }}
+        }
+      </p>
+    </div>
+    <div class="dd-header-badges">
+      @if (d.emailData.attachmentCount > 0) {
+        <span class="att-badge">
+          <mat-icon>attach_file</mat-icon> {{ d.emailData.attachmentCount }} attachment{{ d.emailData.attachmentCount > 1 ? 's' : '' }}
+        </span>
+      }
+      @if (d.assignedTo) {
+        <span class="assigned-badge">
+          <mat-icon>person</mat-icon> {{ d.assignedTo }}
+        </span>
+      }
+    </div>
+  </div>
+
+  <!-- ══ SPLIT BODY ══ -->
+  <div class="dd-body">
+
+    <!-- ── LEFT: form cards ── -->
+    <div class="dd-left">
+
+      <!-- Case Information card -->
+      <div class="dd-card">
+        <h3 class="dd-card-title"><mat-icon>info</mat-icon> Case Information</h3>
+        <div class="field-grid">
+          <div class="field-row">
+            <span class="field-label">Case No.</span>
+            <span class="field-value mono">{{ d.caseNo }}</span>
+          </div>
+          <div class="field-row">
+            <span class="field-label">Status</span>
+            <span class="field-value"><span class="status-chip">{{ d.caseStatus }}</span></span>
+          </div>
+          <div class="field-row">
+            <span class="field-label">Priority</span>
+            <span class="field-value"><span class="priority-chip {{ priorityClass(d.priority) }}"><mat-icon>flag</mat-icon> {{ priorityLabel(d.priority) }}</span></span>
+          </div>
+          <div class="field-row">
+            <span class="field-label">Requester</span>
+            <span class="field-value" [class.empty]="!d.caseData.requester">{{ d.caseData.requester || '— not specified —' }}</span>
+          </div>
+          <div class="field-row">
+            <span class="field-label">Action</span>
+            <span class="field-value" [class.empty]="!d.caseData.action">{{ d.caseData.action || '— pending —' }}</span>
+          </div>
+          <div class="field-row">
+            <span class="field-label">Assigned To</span>
+            <span class="field-value" [class.empty]="!d.assignedTo">{{ d.assignedTo || '— unassigned —' }}</span>
+          </div>
+          <div class="field-row">
+            <span class="field-label">Created</span>
+            <span class="field-value">{{ formatDate(d.caseData.createdAt) }}</span>
+          </div>
+          <div class="field-row">
+            <span class="field-label">Updated</span>
+            <span class="field-value">{{ formatDate(d.caseData.updatedAt) }}</span>
+          </div>
+          @if (d.tags && d.tags.length > 0) {
+            <div class="field-row field-row-full">
+              <span class="field-label">Tags</span>
+              <div class="tags-wrap">
+                @for (tag of d.tags; track tag) {
+                  <span class="tag-chip">{{ tag }}</span>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+
+      <!-- ── CNIC Table ── -->
+      <div class="dd-card">
+        <div class="id-table-header">
+          <h3 class="dd-card-title"><mat-icon>fingerprint</mat-icon> CNIC / Identity Numbers</h3>
+          <button class="add-row-btn" (click)="addRow(cnicRows)">
+            <mat-icon>add</mat-icon> Add Row
+          </button>
+        </div>
+
+        <div class="id-dropzone"
+             [class.drag-over]="draggingOver === 'cnic'"
+             (dragover)="onDragOver($event, 'cnic')"
+             (dragleave)="onDragLeave()"
+             (drop)="onDrop($event, cnicRows)">
+
+          @if (cnicRows().length === 0) {
+            <div class="id-empty">
+              <mat-icon>fingerprint</mat-icon>
+              <p>Drop extracted values here or click <strong>Add Row</strong></p>
+            </div>
+          } @else {
+            <table class="id-table">
+              <thead><tr><th>#</th><th>CNIC Value</th><th></th></tr></thead>
+              <tbody>
+                @for (row of cnicRows(); track row.id; let i = $index) {
+                  <tr>
+                    <td class="row-num">{{ i + 1 }}</td>
+                    <td>
+                      <input class="id-input" [(ngModel)]="row.value"
+                             (ngModelChange)="updateRow(cnicRows, row.id, $event)"
+                             placeholder="XXXXX-XXXXXXX-X" />
+                    </td>
+                    <td>
+                      <button class="del-btn" (click)="deleteRow(cnicRows, row.id)" matTooltip="Remove">
+                        <mat-icon>close</mat-icon>
+                      </button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+        </div>
+      </div>
+
+      <!-- ── Contact Numbers Table ── -->
+      <div class="dd-card">
+        <div class="id-table-header">
+          <h3 class="dd-card-title"><mat-icon>phone_iphone</mat-icon> Contact Numbers</h3>
+          <button class="add-row-btn" (click)="addRow(contactRows)">
+            <mat-icon>add</mat-icon> Add Row
+          </button>
+        </div>
+
+        <div class="id-dropzone"
+             [class.drag-over]="draggingOver === 'contact'"
+             (dragover)="onDragOver($event, 'contact')"
+             (dragleave)="onDragLeave()"
+             (drop)="onDrop($event, contactRows)">
+
+          @if (contactRows().length === 0) {
+            <div class="id-empty">
+              <mat-icon>phone_iphone</mat-icon>
+              <p>Drop extracted values here or click <strong>Add Row</strong></p>
+            </div>
+          } @else {
+            <table class="id-table">
+              <thead><tr><th>#</th><th>Contact Number</th><th></th></tr></thead>
+              <tbody>
+                @for (row of contactRows(); track row.id; let i = $index) {
+                  <tr>
+                    <td class="row-num">{{ i + 1 }}</td>
+                    <td>
+                      <input class="id-input" [(ngModel)]="row.value"
+                             (ngModelChange)="updateRow(contactRows, row.id, $event)"
+                             placeholder="03XXXXXXXXXX" />
+                    </td>
+                    <td>
+                      <button class="del-btn" (click)="deleteRow(contactRows, row.id)" matTooltip="Remove">
+                        <mat-icon>close</mat-icon>
+                      </button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+        </div>
+      </div>
+
+      <!-- ── Account Numbers Table ── -->
+      <div class="dd-card">
+        <div class="id-table-header">
+          <h3 class="dd-card-title"><mat-icon>account_balance</mat-icon> Account Numbers</h3>
+          <button class="add-row-btn" (click)="addRow(accountRows)">
+            <mat-icon>add</mat-icon> Add Row
+          </button>
+        </div>
+
+        <div class="id-dropzone"
+             [class.drag-over]="draggingOver === 'account'"
+             (dragover)="onDragOver($event, 'account')"
+             (dragleave)="onDragLeave()"
+             (drop)="onDrop($event, accountRows)">
+
+          @if (accountRows().length === 0) {
+            <div class="id-empty">
+              <mat-icon>account_balance</mat-icon>
+              <p>Drop extracted values here or click <strong>Add Row</strong></p>
+            </div>
+          } @else {
+            <table class="id-table">
+              <thead><tr><th>#</th><th>Account Number</th><th></th></tr></thead>
+              <tbody>
+                @for (row of accountRows(); track row.id; let i = $index) {
+                  <tr>
+                    <td class="row-num">{{ i + 1 }}</td>
+                    <td>
+                      <input class="id-input" [(ngModel)]="row.value"
+                             (ngModelChange)="updateRow(accountRows, row.id, $event)"
+                             placeholder="PK00XXXX0000000000000000" />
+                    </td>
+                    <td>
+                      <button class="del-btn" (click)="deleteRow(accountRows, row.id)" matTooltip="Remove">
+                        <mat-icon>close</mat-icon>
+                      </button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+        </div>
+      </div>
+
+    </div><!-- /dd-left -->
+
+    <!-- ── RIGHT: email + activity tabs ── -->
+    <div class="dd-right">
+
+      <!-- Tab bar -->
+      <div class="dd-tab-bar">
+        <button class="dd-tab" [class.active]="activeTab === 'email'" (click)="switchTab('email')">
+          <mat-icon>email</mat-icon> Original Email
+        </button>
+        <button class="dd-tab" [class.active]="activeTab === 'files'" (click)="switchTab('files')">
+          <mat-icon>attach_file</mat-icon> Files
+          @if (detail()?.emailData?.attachmentCount) {
+            <span class="tab-count">{{ detail()!.emailData.attachmentCount }}</span>
+          }
+        </button>
+        <button class="dd-tab" [class.active]="activeTab === 'activity'" (click)="switchTab('activity')">
+          <mat-icon>history</mat-icon> Activity
+        </button>
+      </div>
+
+      <div class="dd-tab-content">
+
+        <!-- Email tab -->
+        @if (activeTab === 'email') {
+          <div class="email-panel">
+            <div class="email-meta-row">
+              <div class="email-meta-field">
+                <span class="em-label">From</span>
+                <span class="em-value">{{ d.emailData.sender }}</span>
+              </div>
+              <div class="email-meta-field">
+                <span class="em-label">Subject</span>
+                <span class="em-value">{{ d.emailData.subject }}</span>
+              </div>
+              @if (d.emailData.attachmentCount > 0) {
+                <div class="email-meta-field">
+                  <span class="em-label">Attachments</span>
+                  <span class="em-value att-badge">
+                    <mat-icon>attach_file</mat-icon> {{ d.emailData.attachmentCount }} file(s)
+                  </span>
+                </div>
+              }
+            </div>
+
+            <div class="email-body-wrap">
+              <p class="email-body-hint">
+                <mat-icon>info_outline</mat-icon>
+                Select text and drag into an identifier field below
+              </p>
+              <pre class="email-body-text"
+                   draggable="true"
+                   (dragstart)="onDragStart($event)">{{ d.emailData.emailBody }}</pre>
+            </div>
+          </div>
+        }
+
+
+        <!-- Files tab -->
+        @if (activeTab === 'files') {
+          <div class="files-panel">
+
+            <!-- Loading -->
+            @if (attachmentsLoading()) {
+              <div class="att-loading">
+                <mat-spinner diameter="28"></mat-spinner>
+                <span>Loading attachments…</span>
+              </div>
+            }
+
+            <!-- Error -->
+            @if (attachmentsError() && !attachmentsLoading()) {
+              <div class="att-error">
+                <mat-icon>error_outline</mat-icon>
+                <span>{{ attachmentsError() }}</span>
+                <button (click)="svc.loadAttachments(caseNo)">Retry</button>
+              </div>
+            }
+
+            <!-- No attachments -->
+            @if (!attachmentsLoading() && !attachmentsError() && attachments().length === 0 && svc.attachmentsLoaded()) {
+              <div class="att-empty">
+                <mat-icon>folder_open</mat-icon>
+                <p>No attachments found</p>
+              </div>
+            }
+
+            <!-- File list (hidden when viewer is open) -->
+            @if (!selectedAttachment() && attachments().length > 0) {
+              <div class="att-list">
+                @for (att of attachments(); track att.graphAttachmentId; let i = $index) {
+                  <div class="att-item" (click)="selectAttachment(att)">
+                    <div class="att-icon att-type-{{ getFileType(att.inputFilePath) }}">
+                      <mat-icon>{{ getFileIcon(att.inputFilePath) }}</mat-icon>
+                    </div>
+                    <div class="att-info">
+                      <span class="att-name">{{ getFileName(att.inputFilePath) }}</span>
+                      <span class="att-hint">Click to preview</span>
+                    </div>
+                    <mat-icon class="att-chevron">chevron_right</mat-icon>
+                  </div>
+                }
+              </div>
+            }
+
+            <!-- Viewer (shown when an attachment is selected) -->
+            @if (selectedAttachment(); as att) {
+              <div class="att-viewer">
+                <div class="viewer-topbar">
+                  <button class="viewer-back" (click)="closeViewer()">
+                    <mat-icon>arrow_back</mat-icon>
+                  </button>
+                  <span class="viewer-filename">{{ getFileName(att.inputFilePath) }}</span>
+                </div>
+
+                <!-- Preview / Text subtabs -->
+                <div class="viewer-subtabs">
+                  <button class="subtab" [class.active]="activeViewerTab === 'preview'"
+                          (click)="activeViewerTab = 'preview'">Preview</button>
+                  @if (att.extractedText) {
+                    <button class="subtab" [class.active]="activeViewerTab === 'text'"
+                            (click)="activeViewerTab = 'text'">Extracted Text</button>
+                  }
+                </div>
+
+                @if (activeViewerTab === 'preview') {
+                  <div class="viewer-content">
+
+                    @if (previewLoading()) {
+                      <div class="preview-loading">
+                        <mat-spinner diameter="32"></mat-spinner>
+                        <span>Loading preview…</span>
+                      </div>
+                    }
+
+                    @if (previewError() && !previewLoading()) {
+                      <div class="no-preview">
+                        <mat-icon>error_outline</mat-icon>
+                        <p>{{ previewError() }}</p>
+                      </div>
+                    }
+
+                    @if (!previewLoading() && !previewError() && previewBlobUrl() && getFileType(att.inputFilePath) === 'pdf') {
+                      <iframe [src]="previewBlobUrl()" class="pdf-frame"></iframe>
+                    }
+
+                    @if (!previewLoading() && !previewError() && previewBlobUrl() && getFileType(att.inputFilePath) === 'image') {
+                      <img [src]="previewBlobUrl()" [alt]="getFileName(att.inputFilePath)" class="preview-image" />
+                    }
+
+                    @if (!previewLoading() && !previewError() && getFileType(att.inputFilePath) === 'document') {
+                      <div class="no-preview">
+                        <mat-icon>description</mat-icon>
+                        <p>No preview available — check Extracted Text tab</p>
+                      </div>
+                    }
+
+                  </div>
+                }
+
+                @if (activeViewerTab === 'text' && att.extractedText) {
+                  <div class="viewer-content">
+                    <p class="extracted-hint">
+                      <mat-icon>info_outline</mat-icon>
+                      Select text and drag it into an identifier field
+                    </p>
+                    <pre class="extracted-text-pre"
+                         draggable="true"
+                         (dragstart)="onDragStart($event)">{{ att.extractedText }}</pre>
+                  </div>
+                }
+              </div>
+            }
+
+          </div>
+        }
+
+        <!-- Activity tab -->
+        @if (activeTab === 'activity') {
+          <div class="activity-panel">
+            <div class="activity-item">
+              <div class="act-dot green"></div>
+              <div class="act-body">
+                <span class="act-text">Draft case created from incoming email</span>
+                <span class="act-time">{{ formatDate(d.caseData.createdAt) }}</span>
+              </div>
+            </div>
+            @if (d.caseData.updatedAt !== d.caseData.createdAt) {
+              <div class="activity-item">
+                <div class="act-dot blue"></div>
+                <div class="act-body">
+                  <span class="act-text">Case updated</span>
+                  <span class="act-time">{{ formatDate(d.caseData.updatedAt) }}</span>
+                </div>
+              </div>
+            }
+            @if (d.assignedTo) {
+              <div class="activity-item">
+                <div class="act-dot orange"></div>
+                <div class="act-body">
+                  <span class="act-text">Assigned to {{ d.assignedTo }}</span>
+                  <span class="act-time">—</span>
+                </div>
+              </div>
+            }
+          </div>
+        }
+
+      </div>
+    </div><!-- /dd-right -->
+
+  </div><!-- /dd-body -->
+</div>
+}

@@ -338,34 +338,30 @@ body {
 
 
 
-/* Global styles for Work Order Detail Dialog - Fullscreen Mode */
-
-/* Add this to your global styles.scss file */
+/* Global styles for Work Order / Case Detail Dialog */
 
 .work-order-detail-dialog-container {
   .mat-mdc-dialog-container {
     padding: 0;
-    border-radius: 0;
-    max-width: 100vw !important;
-    max-height: 100vh !important;
-    
+    border-radius: 12px;
+    height: 100%;
+
+    .mat-mdc-dialog-surface,
     .mdc-dialog__surface {
-      border-radius: 0;
+      border-radius: 12px;
       overflow: hidden;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
     }
   }
 
-  /* Remove default Material Dialog backdrop blur for fullscreen */
-  &.cdk-overlay-pane {
-    max-width: 100vw !important;
-    max-height: 100vh !important;
+  /* The component host must fill the surface so the inner CSS grid gets height */
+  app-case-details {
+    height: 100%;
+    max-height: 100%;
+    display: block;
+    flex: 1 1 auto;
+    min-height: 0;
   }
-}
-
-/* Ensure dialog takes full viewport */
-.cdk-overlay-pane.work-order-detail-dialog-container {
-  width: 100vw !important;
-  height: 100vh !important;
-  max-width: 100vw !important;
-  max-height: 100vh !important;
 }

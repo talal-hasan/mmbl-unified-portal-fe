@@ -1,40 +1,28 @@
 <div class="cases-dashboard-container">
 
-  <!-- ── KPI Cards — same pattern as cases ──────────────────────────────────── -->
+  <!-- ── KPI Cards ── -->
   <div class="analytics-section">
     <div class="analytics-card awaiting">
       <div class="card-content">
-        <span class="card-value">{{ stats().awaitingDraft }}</span>
-        <span class="card-label">Awaiting Review</span>
+        <span class="card-value">{{ totalRecords() }}</span>
+        <span class="card-label">Total Drafts</span>
       </div>
-      <div class="card-trend neutral">
-        <mat-icon>inbox</mat-icon>
-        <span>Draft</span>
-      </div>
+      <div class="card-trend neutral"><mat-icon>inbox</mat-icon><span>Draft</span></div>
     </div>
-
     <div class="analytics-card high-conf">
       <div class="card-content">
-        <span class="card-value">{{ stats().highConfidence }}</span>
-        <span class="card-label">High Confidence</span>
+        <span class="card-value">{{ stats().withSimilarity }}</span>
+        <span class="card-label">Likely Duplicates</span>
       </div>
-      <div class="card-trend positive">
-        <mat-icon>trending_up</mat-icon>
-        <span>≥80%</span>
-      </div>
+      <div class="card-trend danger"><mat-icon>content_copy</mat-icon><span>Similar</span></div>
     </div>
-
     <div class="analytics-card suggestions">
       <div class="card-content">
-        <span class="card-value">{{ stats().aiSuggestions }}</span>
-        <span class="card-label">AI Suggestions</span>
+        <span class="card-value">{{ stats().withAttachments }}</span>
+        <span class="card-label">With Attachments</span>
       </div>
-      <div class="card-trend positive">
-        <mat-icon>auto_awesome</mat-icon>
-        <span>Auto</span>
-      </div>
+      <div class="card-trend info"><mat-icon>attach_file</mat-icon><span>Files</span></div>
     </div>
-
     <div class="analytics-card selected-count">
       <div class="card-content">
         <span class="card-value">{{ selection.selected.length }}</span>
@@ -47,190 +35,181 @@
     </div>
   </div>
 
-  <!-- ── Toolbar — identical structure to cases ──────────────────────────────── -->
+  <!-- ── Toolbar ── -->
   <div class="cases-toolbar">
     <div class="toolbar-left">
-
       <div class="search-box">
         <mat-icon>search</mat-icon>
-        <input
-          type="text"
-          placeholder="Search drafts..."
-          [value]="searchValue"
-          (input)="applySearch($event)"
-          class="search-input"
-        />
+        <input type="text" placeholder="Search subject, sender…"
+               [value]="svc.searchQuery()" (input)="onSearch($event)" class="search-input">
+        @if (isSearchMode()) {
+          <button class="search-clear" (click)="clearSearch()" matTooltip="Clear search">
+            <mat-icon>close</mat-icon>
+          </button>
+        }
       </div>
 
-      <!-- Source filter -->
-      <button class="filter-btn" [matMenuTriggerFor]="sourceMenu">
-        <mat-icon>email</mat-icon>
-        <span>Source</span>
+      <!-- Sort -->
+      <button class="filter-btn" [matMenuTriggerFor]="sortMenu">
+        <mat-icon>sort</mat-icon><span>Sort</span>
       </button>
-      <mat-menu #sourceMenu="matMenu">
-        <button mat-menu-item (click)="sourceFilter = 'all'">All Sources</button>
-        <button mat-menu-item (click)="sourceFilter = 'Email'">Email</button>
-        <button mat-menu-item (click)="sourceFilter = 'Manual'">Manual</button>
-        <button mat-menu-item (click)="sourceFilter = 'CMS'">CMS</button>
+      <mat-menu #sortMenu="matMenu">
+        <button mat-menu-item (click)="sortBy('receivedAt')">
+          <mat-icon>schedule</mat-icon> Received Date
+        </button>
+        <button mat-menu-item (click)="sortBy('subject')">
+          <mat-icon>subject</mat-icon> Subject
+        </button>
+        <button mat-menu-item (click)="sortBy('senderName')">
+          <mat-icon>person</mat-icon> Sender Name
+        </button>
       </mat-menu>
 
-      <!-- Similarity filter -->
-      <button class="filter-btn" [matMenuTriggerFor]="simMenu">
-        <mat-icon>flag</mat-icon>
-        <span>Similarity</span>
-      </button>
-      <mat-menu #simMenu="matMenu">
-        <button mat-menu-item (click)="similaritySort = 'high-low'">High to Low</button>
-        <button mat-menu-item (click)="similaritySort = 'low-high'">Low to High</button>
-      </mat-menu>
+      @if (isSearchMode()) {
+        <span class="search-mode-badge"><mat-icon>search</mat-icon>Search mode</span>
+      }
 
       @if (selection.selected.length > 0) {
         <button class="filter-btn bulk-confirm-inline" (click)="bulkConfirm()">
           <mat-icon>check_circle</mat-icon>
-          <span>Bulk Confirm ({{ selection.selected.length }})</span>
-        </button>
-      }
-
-      @if (searchValue || sourceFilter !== 'all') {
-        <button class="clear-filters-btn" (click)="sourceFilter='all'; searchValue=''">
-          <mat-icon>clear</mat-icon>
-          Clear Filters
+          Bulk Confirm ({{ selection.selected.length }})
         </button>
       }
     </div>
 
     <div class="toolbar-right">
-      <button class="filter-btn export-btn" (click)="exportReport()">
-        <mat-icon>download</mat-icon>
-        <span>Export</span>
-      </button>
+      <span class="sort-indicator" *ngIf="sortCol">
+        <mat-icon>{{ getSortIcon(sortCol) }}</mat-icon>
+        {{ sortCol }} · {{ sortDir }}
+      </span>
     </div>
   </div>
 
-  <!-- ── Table — same structure, red header matching cases ──────────────────── -->
+  <!-- ── Error banner ── -->
+  @if (error()) {
+    <div class="error-banner">
+      <mat-icon>error_outline</mat-icon>
+      {{ error() }}
+      <button (click)="svc.load()">Retry</button>
+    </div>
+  }
+
+  <!-- ── Table ── -->
   <div class="cases-list">
     <div class="table-container">
       <table class="cases-table">
         <thead>
           <tr class="table-header-row">
-            <th class="checkbox-cell th">
-              <mat-checkbox
-                [checked]="isAllSelected()"
-                [indeterminate]="selection.hasValue() && !isAllSelected()"
-                (change)="masterToggle()"
-              ></mat-checkbox>
+            <th class="th checkbox-cell">
+              <label class="check-wrap">
+                <input type="checkbox" [checked]="isAllSelected()"
+                       [indeterminate]="selection.hasValue() && !isAllSelected()"
+                       (change)="masterToggle()">
+              </label>
             </th>
-            <th class="th">ID</th>
-            <th class="th col-subject">SUBJECT (EMAIL INGEST)</th>
-            <th class="th">SOURCE</th>
-            <th class="th">SIMILARITY</th>
-            <th class="th">SIMILAR REFS</th>
-            <th class="th">RECEIVED</th>
+            <th class="th sortable" (click)="sortBy('id')">
+              ID <mat-icon class="sort-icon">{{ getSortIcon('id') }}</mat-icon>
+            </th>
+            <th class="th col-subject sortable" (click)="sortBy('subject')">
+              SUBJECT <mat-icon class="sort-icon">{{ getSortIcon('subject') }}</mat-icon>
+            </th>
+            <th class="th sortable" (click)="sortBy('senderName')">
+              SENDER <mat-icon class="sort-icon">{{ getSortIcon('senderName') }}</mat-icon>
+            </th>
+            <th class="th th-similarity">SIMILARITY</th>
+            <th class="th">ATTACHMENTS</th>
+            <th class="th sortable" (click)="sortBy('receivedAt')">
+              RECEIVED <mat-icon class="sort-icon">{{ getSortIcon('receivedAt') }}</mat-icon>
+            </th>
             <th class="th">ACTIONS</th>
           </tr>
         </thead>
+
         <tbody>
-          @if (visibleDrafts().length === 0) {
-            <tr>
-              <td colspan="8" class="empty-td">
-                <div class="empty-state">
-                  <mat-icon>move_to_inbox</mat-icon>
-                  <h3>No draft cases</h3>
-                  <p>All caught up — no pending email drafts to review.</p>
-                </div>
-              </td>
-            </tr>
+          <!-- Loading skeleton rows -->
+          @if (loading() && cases().length === 0) {
+            @for (_ of [1,2,3,4,5,6,7,8]; track $index) {
+              <tr class="table-row skeleton-row">
+                <td class="td checkbox-cell"><div class="skel skel-sm"></div></td>
+                <td class="td"><div class="skel skel-md"></div></td>
+                <td class="td col-subject"><div class="skel skel-lg"></div></td>
+                <td class="td"><div class="skel skel-md"></div></td>
+                <td class="td"><div class="skel skel-sm"></div></td>
+                <td class="td"><div class="skel skel-sm"></div></td>
+                <td class="td"><div class="skel skel-md"></div></td>
+                <td class="td"><div class="skel skel-md"></div></td>
+              </tr>
+            }
           }
 
-          @for (draft of visibleDrafts(); track draft.id) {
-            <tr
-              class="table-row"
-              [class.selected]="selection.isSelected(draft)"
-              [class.row-high]="draft.similarityTier === 'HIGH'"
-            >
-              <!-- Checkbox -->
-              <td class="checkbox-cell td">
-                <mat-checkbox
-                  [checked]="selection.isSelected(draft)"
-                  (click)="$event.stopPropagation()"
-                  (change)="selection.toggle(draft)"
-                ></mat-checkbox>
+          <!-- Data rows -->
+          @for (c of cases(); track c.id) {
+            <tr class="table-row" [class.selected]="selection.isSelected(c)"
+                (click)="openDetail(c)">
+              <td class="td checkbox-cell" (click)="$event.stopPropagation()">
+                <label class="check-wrap" (click)="$event.stopPropagation()">
+                  <input type="checkbox" [checked]="selection.isSelected(c)"
+                         (change)="selection.toggle(c)">
+                </label>
               </td>
 
-              <!-- Draft ID -->
+              <td class="td wo-cell">
+                <span class="wo-badge">{{ c.id }}</span>
+              </td>
+
+              <td class="td title-cell col-subject">
+                <span class="title-text" [matTooltip]="c.subject">{{ c.subject }}</span>
+              </td>
+
+              <td class="td sender-cell">
+                <div class="sender-name">{{ c.senderName }}</div>
+                <div class="sender-email">{{ c.senderEmail }}</div>
+              </td>
+
               <td class="td">
-                <span class="wo-badge">{{ draft.id }}</span>
-              </td>
-
-              <!-- Subject -->
-              <td class="td title-cell">
-                <span class="title-text" [matTooltip]="draft.subject">{{ draft.subject }}</span>
-                <span class="sender-sub">{{ draft.senderName }} · {{ draft.senderEmail }}</span>
-              </td>
-
-              <!-- Source badge -->
-              <td class="td">
-                <span class="source-badge source-{{ draft.source.toLowerCase() }}">
-                  <mat-icon>{{ getSourceIcon(draft.source) }}</mat-icon>
-                  {{ draft.source }}
+                <span class="sim-badge" [class]="similarityClass(c.similarity)"
+                      [matTooltip]="c.similarity ? 'A similar case exists — check before confirming' : 'No similar case found'">
+                  <mat-icon>{{ c.similarity ? 'content_copy' : 'check_circle' }}</mat-icon>
+                  {{ similarityLabel(c.similarity) }}
                 </span>
               </td>
 
-              <!-- Similarity -->
               <td class="td">
-                <div class="sim-cell">
-                  <div class="sim-bar-track">
-                    <div
-                      class="sim-bar sim-{{ draft.similarityTier.toLowerCase() }}"
-                      [style.width.%]="draft.similarityScore"
-                    ></div>
-                  </div>
-                  <span class="priority-badge-small priority-{{ draft.similarityTier.toLowerCase() }}">
-                    {{ draft.similarityScore }}% {{ draft.similarityTier }}
-                  </span>
-                </div>
-              </td>
-
-              <!-- Similar refs -->
-              <td class="td">
-                @if (draft.similarRefs.length > 0) {
-                  <div class="refs-wrap">
-                    @for (ref of draft.similarRefs.slice(0, 2); track ref.caseId) {
-                      <span class="ref-chip" [matTooltip]="ref.title">{{ ref.caseId }}</span>
-                    }
-                    @if (draft.similarRefs.length > 2) {
-                      <span class="ref-more">+{{ draft.similarRefs.length - 2 }}</span>
-                    }
-                  </div>
+                @if (c.attachments) {
+                  <span class="att-badge"><mat-icon>attach_file</mat-icon> Yes</span>
                 } @else {
-                  <span class="no-refs">—</span>
+                  <span class="no-att">—</span>
                 }
               </td>
 
-              <!-- Received time -->
-              <td class="td date-cell">{{ relativeTime(draft.receivedAt) }}</td>
+              <td class="td date-cell" [matTooltip]="formatDate(c.receivedAt)">
+                {{ relativeTime(c.receivedAt) }}
+              </td>
 
-              <!-- Actions -->
-              <td class="td">
+              <td class="td" (click)="$event.stopPropagation()">
                 <div class="row-actions">
-                  @if (draft.similarRefs.length > 0) {
-                    <button class="act-merge" (click)="openMergeDialog(draft, $event)" matTooltip="Merge into existing case">
-                      <mat-icon>merge_type</mat-icon> Merge
+                  @if (c.similarity) {
+                    <button class="act-merge" matTooltip="Review similar case before confirming"
+                            (click)="openDetail(c)">
+                      <mat-icon>compare_arrows</mat-icon> Review
                     </button>
                   } @else {
-                    <button class="act-confirm" (click)="confirmNew(draft, $event)" matTooltip="Create as new case">
-                      <mat-icon>add_circle</mat-icon> Confirm New
+                    <button class="act-confirm" (click)="confirmNew(c, $event)"
+                            matTooltip="Confirm as new case">
+                      <mat-icon>add_circle</mat-icon> Confirm
                     </button>
                   }
-
-                  <button class="act-icon" [matMenuTriggerFor]="rowMenu" (click)="$event.stopPropagation()" matTooltip="More">
+                  <button class="act-icon" [matMenuTriggerFor]="rowMenu" matTooltip="More">
                     <mat-icon>more_vert</mat-icon>
                   </button>
                   <mat-menu #rowMenu="matMenu">
-                    <button mat-menu-item (click)="confirmNew(draft, $event)">
-                      <mat-icon>add_circle_outline</mat-icon> Confirm as New Case
+                    <button mat-menu-item (click)="openDetail(c)">
+                      <mat-icon>open_in_full</mat-icon> Open Detail
                     </button>
-                    <button mat-menu-item (click)="rejectDraft(draft, $event)">
+                    <button mat-menu-item (click)="confirmNew(c, $event)">
+                      <mat-icon>add_circle_outline</mat-icon> Confirm as New
+                    </button>
+                    <button mat-menu-item (click)="rejectDraft(c, $event)">
                       <mat-icon>delete_outline</mat-icon> Reject Draft
                     </button>
                   </mat-menu>
@@ -238,43 +217,66 @@
               </td>
             </tr>
           }
+
+          <!-- Empty state -->
+          @if (!loading() && cases().length === 0 && !error()) {
+            <tr>
+              <td colspan="8" class="empty-td">
+                <div class="empty-state">
+                  <mat-icon>move_to_inbox</mat-icon>
+                  <h3>{{ isSearchMode() ? 'No results for "' + svc.searchQuery() + '"' : 'No draft cases' }}</h3>
+                  <p>{{ isSearchMode() ? 'Try a different search term' : 'All caught up — inbox is clear.' }}</p>
+                  @if (isSearchMode()) {
+                    <button class="act-confirm" (click)="clearSearch()">
+                      <mat-icon>clear</mat-icon> Clear Search
+                    </button>
+                  }
+                </div>
+              </td>
+            </tr>
+          }
         </tbody>
       </table>
+
+      <!-- Inline loading overlay for subsequent loads (sort/page changes) -->
+      @if (loading() && cases().length > 0) {
+        <div class="table-loading-overlay">
+          <mat-spinner diameter="32"></mat-spinner>
+        </div>
+      }
     </div>
   </div>
 
-  <!-- ── Load More bar — identical to cases ─────────────────────────────────── -->
-  <div class="load-more-bar">
-    <div class="results-info">
-      <span class="results-count">{{ getDisplayedResults() }}</span>
-    </div>
-
-    @if (hasMore()) {
-      <button class="load-more-btn" (click)="loadMore()">
-        Load More
-        <span class="remaining-badge">{{ remainingCount() }} remaining</span>
-      </button>
-    }
-
-    @if (!hasMore() && filteredDrafts().length > 0) {
-      <div class="no-more-label">
-        <mat-icon>check_circle</mat-icon>
-        All {{ filteredDrafts().length }} results loaded
+  <!-- ── Load More / Pagination bar ── -->
+  @if (cases().length > 0 || loading()) {
+    <div class="load-more-bar">
+      <div class="results-info">
+        <span class="results-count">{{ getDisplayedResults() }}</span>
       </div>
-    }
 
-    <div class="page-size-selector">
-      <span class="page-size-label">Show</span>
-      <div class="page-size-options">
-        @for (size of [10, 25, 50, 100]; track size) {
-          <button
-            class="page-size-btn"
-            [class.active]="pageSize === size"
-            (click)="pageSize = size; visibleCount.set(size)"
-          >{{ size }}</button>
-        }
+      @if (hasMore()) {
+        <button class="load-more-btn" (click)="loadMore()" [disabled]="loading()">
+          @if (loading()) { <mat-spinner diameter="16"></mat-spinner> } @else { Load More }
+          <span class="remaining-badge">{{ remainingCount() }} remaining</span>
+        </button>
+      }
+
+      @if (!hasMore() && totalRecords() > 0) {
+        <div class="no-more-label">
+          <mat-icon>check_circle</mat-icon> All {{ totalRecords() }} results loaded
+        </div>
+      }
+
+      <div class="page-size-selector">
+        <span class="page-size-label">Show</span>
+        <div class="page-size-options">
+          @for (size of pageSizeOptions; track size) {
+            <button class="page-size-btn"
+                    [class.active]="svc.params().pageSize === size"
+                    (click)="changePageSize(size)">{{ size }}</button>
+          }
+        </div>
       </div>
     </div>
-  </div>
-
+  }
 </div>

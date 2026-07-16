@@ -93,7 +93,46 @@ export class CasesService {
     // In production: POST /api/cases/drafts/:draftId/reject
   }
 
+  /**
+   * Re-request OCR extraction for a draft (FRS OC-01).
+   * Sets status to InProgress, then simulates completion after a delay.
+   * In production: POST /api/cases/drafts/:draftId/ocr/retry
+   */
+  requestOcr(draftId: string): void {
+    this._drafts.update(list =>
+      list.map(d => d.id === draftId ? { ...d, ocrStatus: 'InProgress' as const } : d)
+    );
+
+    // Simulate async OCR completion (replace with real API + polling/websocket)
+    setTimeout(() => {
+      this._drafts.update(list =>
+        list.map(d => {
+          if (d.id !== draftId) return d;
+          const newConfidence = Math.floor(60 + Math.random() * 40); // 60–99
+          return {
+            ...d,
+            ocrStatus: 'Completed' as const,
+            similarityScore: newConfidence,
+            similarityTier: this.similarityTier(newConfidence),
+            ocrExtracted: { ...d.ocrExtracted, confidence: newConfidence },
+          };
+        })
+      );
+    }, 2500);
+  }
+
   // ── Helpers ────────────────────────────────────────────────────────────────
+  /** Look up a single draft by its ID (for the detail page) */
+  getDraftById(id: string): DraftCase | undefined {
+    return this._drafts().find(d => d.id === id);
+  }
+
+  /** Assign a draft to a department (FRS CR-01 Task Delegation) */
+  assignToDepartment(draftId: string, department: string): void {
+    // In production: POST /api/cases/drafts/:id/assign { department }
+    console.log(`[CasesService] Draft ${draftId} assigned to ${department}`);
+  }
+
   similarityTier(score: number): SimilarityTier {
     if (score >= 80) return 'HIGH';
     if (score >= 40) return 'MEDIUM';
@@ -114,12 +153,17 @@ const MOCK_DRAFTS: DraftCase[] = [
     similarityScore: 98,
     similarityTier: 'HIGH',
     similarRefs: [
-      { caseId: '#CAS-100', title: 'Billing Discrepancy - Enterprise Client', score: 98 },
-      { caseId: '#CAS-098', title: 'Account Billing Issue Q1', score: 91 },
+      { caseId: '#CAS-100', title: 'Billing Discrepancy - Enterprise Client', score: 98,
+        customerName: 'Ahmed Raza', cnic: '42101-1234567-1', phone: '03001234567',
+        accountNumber: 'PK36MUCB1234567890', status: 'Working', matchedOn: ['cnic','phone','accountNumber'] },
+      { caseId: '#CAS-098', title: 'Account Billing Issue Q1', score: 91,
+        customerName: 'Ahmed R.', cnic: '42101-1234567-1', phone: '03009999999',
+        accountNumber: 'PK36MUCB1234567890', status: 'Completed', matchedOn: ['cnic','accountNumber'] },
     ],
     body: 'I am writing to report a billing discrepancy in my account. The amount charged on Feb 12 does not match my statement.',
     attachments: [{ name: 'statement_feb.pdf', size: '1.2 MB', type: 'pdf' }],
-    ocrExtracted: { customerName: 'Ahmed Raza', cnic: '42101-1234567-1', phone: '03001234567', accountNumber: 'PK36MUCB1234567890', confidence: 94 },
+    ocrExtracted: { customerName: 'Ahmed Raza', cnic: '42101-1234567-1', phone: '03001234567', accountNumber: 'PK36MUCB1234567890', confidence: 94, extractedText: 'CUSTOMER: Ahmed Raza\nCNIC: 42101-1234567-1\nMOBILE: 0300-1234567\nACCOUNT: PK36MUCB1234567890\nSUBJECT: Billing discrepancy reported for statement dated 12-Feb-2026.\nAmount charged: PKR 12,500. Expected: PKR 9,800.' },
+    ocrStatus: 'Completed',
     status: 'Pending',
   },
   {
@@ -137,6 +181,7 @@ const MOCK_DRAFTS: DraftCase[] = [
     body: 'There is a reported service outage affecting the North Sector branch since 09:00 AM today. Multiple customers unable to transact.',
     attachments: [],
     ocrExtracted: { referenceNumber: 'OUT-2026-0214', confidence: 60 },
+    ocrStatus: 'InProgress',
     status: 'Pending',
   },
   {
@@ -152,6 +197,7 @@ const MOCK_DRAFTS: DraftCase[] = [
     body: 'We would like to inquire about upgrading our branch connection to fiber optic. Please advise on the process.',
     attachments: [{ name: 'branch_layout.jpg', size: '800 KB', type: 'image' }],
     ocrExtracted: { customerName: 'Robert Vance', confidence: 40 },
+    ocrStatus: 'Failed',
     status: 'Pending',
   },
   {
@@ -172,6 +218,7 @@ const MOCK_DRAFTS: DraftCase[] = [
       { name: 'payment_terms.pdf', size: '120 KB', type: 'pdf' },
     ],
     ocrExtracted: { referenceNumber: 'INV-2024-99', accountNumber: 'PK91MUCB9876543210', confidence: 88 },
+    ocrStatus: 'Completed',
     status: 'Pending',
   },
   {
@@ -189,6 +236,7 @@ const MOCK_DRAFTS: DraftCase[] = [
     body: 'We are following up on Ticket #TK-5521 submitted last week. The issue has not been resolved and is impacting operations.',
     attachments: [],
     ocrExtracted: { referenceNumber: 'TK-5521', confidence: 55 },
+    ocrStatus: 'Pending',
     status: 'Pending',
   },
   {
@@ -201,12 +249,17 @@ const MOCK_DRAFTS: DraftCase[] = [
     similarityScore: 91,
     similarityTier: 'HIGH',
     similarRefs: [
-      { caseId: '#CAS-112', title: 'IBFT Dispute Ref#789100', score: 91 },
-      { caseId: '#CAS-108', title: 'IBFT Transaction Query', score: 78 },
+      { caseId: '#CAS-112', title: 'IBFT Dispute Ref#789100', score: 91,
+        customerName: 'Fatima Malik', cnic: '35202-9876543-2', phone: '03211234567',
+        referenceNumber: 'IBFT-789100', status: 'Working', matchedOn: ['cnic','phone'] },
+      { caseId: '#CAS-108', title: 'IBFT Transaction Query', score: 78,
+        customerName: 'F. Malik', cnic: '35202-9876543-2', phone: '03219999999',
+        referenceNumber: 'IBFT-700000', status: 'Completed', matchedOn: ['cnic'] },
     ],
     body: 'My IBFT transfer of PKR 50,000 on Feb 11 has not been credited to the beneficiary. Reference number IBFT-789123.',
     attachments: [{ name: 'transaction_receipt.jpg', size: '640 KB', type: 'image' }],
     ocrExtracted: { customerName: 'Fatima Malik', cnic: '35202-9876543-2', phone: '03211234567', referenceNumber: 'IBFT-789123', confidence: 91 },
+    ocrStatus: 'Completed',
     status: 'Pending',
   },
   {
@@ -225,6 +278,7 @@ const MOCK_DRAFTS: DraftCase[] = [
       { name: 'utility_bill.pdf', size: '320 KB', type: 'pdf' },
     ],
     ocrExtracted: { customerName: 'Muhammad Usman', cnic: '31304-5678901-3', phone: '03451234567', confidence: 78 },
+    ocrStatus: 'Failed',
     status: 'Pending',
   },
 ];

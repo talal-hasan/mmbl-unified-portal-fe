@@ -53,6 +53,7 @@ declare global {
       KEYCLOAK_REALM?:  string;
       KEYCLOAK_CLIENT?: string;
       API_URL?:         string;
+      API_BASE_URL?:    string;
       MOCK_AUTH?:       string;  // 'true' | 'false'
     };
   }
@@ -67,12 +68,13 @@ export const environment = {
   production: false,
 
   keycloak: {
-    url:      env('KEYCLOAK_URL',    'http://localhost:8080'),
+    url:      env('KEYCLOAK_URL',    'https://keycloak-up.octans.ai'),
     realm:    env('KEYCLOAK_REALM',  'mmbl-realm'),
     clientId: env('KEYCLOAK_CLIENT', 'mmbl-angular'),
   },
 
-  apiUrl: env('API_URL', 'http://localhost:8081/api'),
+  apiUrl:     env('API_URL',      'http://localhost:8081/mmbl/api/v1'),
+  apiBaseUrl: env('API_BASE_URL', 'https://k-client.octans.ai/mmbl/api/v1'),
 
   /**
    * Toggle this flag to switch between mock data and live Keycloak.

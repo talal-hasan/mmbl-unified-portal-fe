@@ -36,6 +36,13 @@ export const routes: Routes = [
           import('./features/draft-queue/draft-queue').then(m => m.DraftQueueComponent),
       },
 
+      // Draft Case Detail
+      {
+        path: 'draft-cases/:caseNo',
+        loadComponent: () =>
+          import('./features/draft-queue/draft-detail/draft-detail').then(m => m.DraftDetailComponent),
+      },
+
       // Confirmed Case Queue (active cases)
       {
         path: 'cases',
