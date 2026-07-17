@@ -18,11 +18,11 @@ pipeline {
         MOCK_AUTH       = "false"
     }
 
-    options {
-        timestamps()
-        disableConcurrentBuilds()
-        buildDiscarder(logRotator(numToKeepStr: '10'))
-    }
+    // options {
+    //     timestamps()
+    //     disableConcurrentBuilds()
+    //     buildDiscarder(logRotator(numToKeepStr: '10'))
+    // }
 
     stages {
 
