@@ -1,105 +1,124 @@
 pipeline {
-    agent any
+  agent {
+    kubernetes {
+      yaml """
+        apiVersion: v1
+        kind: Pod
+        spec:
+          containers:
+          - name: kaniko
+            image: gcr.io/kaniko-project/executor:debug
+            command:
+            - /busybox/cat
+            tty: true
+          - name: git
+            image: alpine/git
+            command:
+            - cat
+            tty: true
+      """
+    }
+  }
 
-    // ── Configuration ──────────────────────────────────────────────────────────
-    environment {
-        IMAGE_NAME     = "mmbl-portal"
-        CONTAINER_NAME = "mmbl-portal"
-        HOST_PORT      = "4200"
+  environment {
+    HARBOR_REGISTRY      = 'harbor-up.octans.ai/k-frontend'
+    // Push goes straight to Harbor's in-cluster core service, bypassing the
+    // external ingress (same body-size-limit workaround as mmbl-ocrworker).
+    HARBOR_PUSH_HOST     = 'harbor-core.harbor.svc.cluster.local:80'
+    HARBOR_PUSH_REGISTRY = "${HARBOR_PUSH_HOST}/k-frontend"
+    IMAGE_NAME           = 'mmbl-portal'
+    IMAGE_VERSION        = "1.0.${BUILD_NUMBER}"
+    FULL_IMAGE           = "${HARBOR_REGISTRY}/${IMAGE_NAME}:${IMAGE_VERSION}"
+    PUSH_IMAGE           = "${HARBOR_PUSH_REGISTRY}/${IMAGE_NAME}:${IMAGE_VERSION}"
+    REGISTRY_CREDENTIAL  = 'harborCredentials-fe'
+    // ── TODO: confirm this GitOps repo exists — create it if not ──────────────
+    GITOPS_REPO          = 'https://gitea-up.octans.ai/k-client/mmbl-gitops-fe.git'
+    GIT_CREDENTIALS_ID   = 'gitea-credentials'
+  }
 
-        // Runtime config baked into env.js at container startup (entrypoint.sh)
-        // Override these in Jenkins > Manage Jenkins > Credentials / environment
-        // if a value differs between branches or environments.
-        KEYCLOAK_URL    = "https://keycloak-up.octans.ai"
-        KEYCLOAK_REALM  = "mmbl-realm"
-        KEYCLOAK_CLIENT = "mmbl-angular"
-        API_URL         = "https://k-client.octans.ai/mmbl/api/v1"
-        API_BASE_URL    = "https://k-client.octans.ai/mmbl/api/v1"
-        MOCK_AUTH       = "false"
+  stages {
+
+    stage('Checkout') {
+      steps {
+        git branch: 'deploy',
+            credentialsId: "${GIT_CREDENTIALS_ID}",
+            url: 'https://gitea-up.octans.ai/k-client/mmbl-unified-portal-fe.git'
+      }
     }
 
-    // options {
-    //     timestamps()
-    //     disableConcurrentBuilds()
-    //     buildDiscarder(logRotator(numToKeepStr: '10'))
-    // }
+    stage('Build and Push Image') {
+      steps {
+        withCredentials([usernamePassword(
+          credentialsId: "${REGISTRY_CREDENTIAL}",
+          usernameVariable: 'HARBOR_USERNAME',
+          passwordVariable: 'HARBOR_PASSWORD'
+        )]) {
+          container('kaniko') {
+            sh """
+              mkdir -p /kaniko/.docker
+              AUTH=\$(echo -n \${HARBOR_USERNAME}:\${HARBOR_PASSWORD} | base64 | tr -d '\\n')
+              echo '{"auths":{"harbor-up.octans.ai":{"auth":"'"\${AUTH}"'"},"'"${HARBOR_PUSH_HOST}"'":{"auth":"'"\${AUTH}"'"}}}' > /kaniko/.docker/config.json
 
-    stages {
-
-        stage('Checkout') {
-            steps {
-                checkout scm
-                sh 'git log -1 --oneline'
-            }
+              /kaniko/executor \
+                --context=${WORKSPACE} \
+                --dockerfile=${WORKSPACE}/Dockerfile \
+                --destination=${PUSH_IMAGE} \
+                --destination=${HARBOR_PUSH_REGISTRY}/${IMAGE_NAME}:latest \
+                --insecure-registry=${HARBOR_PUSH_HOST} \
+                --skip-tls-verify
+            """
+          }
         }
-
-        stage('Build Docker Image') {
-            steps {
-                sh """
-                    docker build \
-                        -t ${IMAGE_NAME}:${BUILD_NUMBER} \
-                        -t ${IMAGE_NAME}:latest \
-                        .
-                """
-            }
-        }
-
-        stage('Stop Previous Container') {
-            steps {
-                sh """
-                    docker stop ${CONTAINER_NAME} || true
-                    docker rm ${CONTAINER_NAME} || true
-                """
-            }
-        }
-
-        stage('Deploy') {
-            steps {
-                sh """
-                    docker run -d \
-                        --name ${CONTAINER_NAME} \
-                        --restart unless-stopped \
-                        -p ${HOST_PORT}:80 \
-                        -e KEYCLOAK_URL="${KEYCLOAK_URL}" \
-                        -e KEYCLOAK_REALM="${KEYCLOAK_REALM}" \
-                        -e KEYCLOAK_CLIENT="${KEYCLOAK_CLIENT}" \
-                        -e API_URL="${API_URL}" \
-                        -e API_BASE_URL="${API_BASE_URL}" \
-                        -e MOCK_AUTH="${MOCK_AUTH}" \
-                        ${IMAGE_NAME}:${BUILD_NUMBER}
-                """
-            }
-        }
-
-        stage('Health Check') {
-            steps {
-                sh """
-                    sleep 5
-                    curl -sf http://localhost:${HOST_PORT}/ > /dev/null && echo "✅ App is responding" || (echo "❌ App did not respond" && exit 1)
-                """
-            }
-        }
-
-        stage('Cleanup Old Images') {
-            steps {
-                // Keep the current + previous image, remove older ones to save disk space
-                sh """
-                    docker image prune -f --filter "label=stage=builder" || true
-                    docker images ${IMAGE_NAME} --format "{{.Tag}}" | grep -v -E "^(latest|${BUILD_NUMBER})\$" | sort -rn | tail -n +4 | xargs -r -I {} docker rmi ${IMAGE_NAME}:{} || true
-                """
-            }
-        }
+      }
     }
 
-    post {
-        success {
-            echo "✅ Deployed ${IMAGE_NAME}:${BUILD_NUMBER} successfully — running at port ${HOST_PORT}"
+    stage('Update GitOps Repo') {
+      steps {
+        withCredentials([usernamePassword(
+          credentialsId: "${GIT_CREDENTIALS_ID}",
+          usernameVariable: 'GIT_USER',
+          passwordVariable: 'GIT_PASS'
+        )]) {
+          container('git') {
+            script {
+              def encodedUser = URLEncoder.encode(GIT_USER, 'UTF-8')
+              def encodedPass = URLEncoder.encode(GIT_PASS, 'UTF-8')
+              def GITEA_URL = "https://${encodedUser}:${encodedPass}@gitea-up.octans.ai/k-client/mmbl-gitops-fe.git"
+
+              sh """
+                rm -rf mmbl-gitops-fe
+                git clone -b main ${GITEA_URL} mmbl-gitops-fe
+                cd mmbl-gitops-fe
+                git config user.email "jenkins@octans.ai"
+                git config user.name "jenkins"
+
+                sed -i 's|image: .*mmbl-portal:.*|image: ${FULL_IMAGE}|g' \
+                  dev/mmbl-portal/deployment.yaml
+
+                git add .
+                if git diff --cached --quiet; then
+                  echo 'No changes to commit'
+                else
+                  git commit -m "Update mmbl-portal image to ${IMAGE_VERSION}"
+                  git push ${GITEA_URL}
+                fi
+              """
+            }
+          }
         }
-        failure {
-            echo "❌ Build or deploy failed — check the stage logs above"
-        }
-        always {
-            sh 'docker image prune -f --filter "dangling=true" || true'
-        }
+      }
     }
+  }
+
+  post {
+    always {
+      echo "Pipeline finished — build #${BUILD_NUMBER}"
+    }
+    success {
+      echo "✅ Image ${FULL_IMAGE} pushed and GitOps repo updated."
+    }
+    failure {
+      echo "❌ Pipeline failed. Check the stage logs above."
+    }
+  }
 }
