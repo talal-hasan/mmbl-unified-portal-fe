@@ -2,8 +2,8 @@
   "name": "admin-dashboard",
   "version": "0.0.0",
   "author": {
-    "name": "Deepak Uniyal",
-    "email": "developerdeepak29@gmail.com",
+    "name": "Talal Hasan",
+    "email": "sthassan41@gmail.com",
     "url": "https://angularscripts.in/frontend/admin-dashboard"
   },
   "scripts": {
@@ -29,6 +29,7 @@
   },
   "private": true,
   "dependencies": {
+    "@angular/animations": "^20.2.0",
     "@angular/cdk": "^20.2.10",
     "@angular/common": "^20.2.0",
     "@angular/compiler": "^20.2.0",
