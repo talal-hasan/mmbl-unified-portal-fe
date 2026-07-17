@@ -11,11 +11,25 @@ pipeline {
             command:
             - /busybox/cat
             tty: true
+            resources:
+              requests:
+                cpu: "500m"
+                memory: "1Gi"
+              limits:
+                cpu: "1500m"
+                memory: "3Gi"
           - name: git
             image: alpine/git
             command:
             - cat
             tty: true
+            resources:
+              requests:
+                cpu: "100m"
+                memory: "128Mi"
+              limits:
+                cpu: "250m"
+                memory: "256Mi"
       """
     }
   }
