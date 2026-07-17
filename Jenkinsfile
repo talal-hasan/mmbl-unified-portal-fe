@@ -15,9 +15,11 @@ pipeline {
               requests:
                 cpu: "500m"
                 memory: "1Gi"
+                ephemeral-storage: "4Gi"
               limits:
                 cpu: "1500m"
                 memory: "3Gi"
+                ephemeral-storage: "8Gi"
           - name: git
             image: alpine/git
             command:
@@ -27,9 +29,11 @@ pipeline {
               requests:
                 cpu: "100m"
                 memory: "128Mi"
+                ephemeral-storage: "256Mi"
               limits:
                 cpu: "250m"
                 memory: "256Mi"
+                ephemeral-storage: "512Mi"
       """
     }
   }
