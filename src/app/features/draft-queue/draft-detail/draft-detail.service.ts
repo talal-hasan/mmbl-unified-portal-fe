@@ -35,9 +35,18 @@ export interface DraftDetailData {
 }
 
 // ── Attachments API ───────────────────────────────────────────────────────
+// NOTE: fileName / contentType / sizeBytes currently come back null from the
+// list endpoint — backend hasn't populated them yet. We derive a display
+// name from attachmentId, and determine the real file type from the
+// Content-Type response HEADER on the /content download call (not from
+// fileName/extension, since that's unavailable).
 export interface AttachmentItem {
+  attachmentId: number;
   graphAttachmentId: string;
-  inputFilePath: string;    // server path e.g. /unified/ocr/request/.../file.pdf
+  fileName: string | null;
+  contentType: string | null;
+  sizeBytes: number | null;
+  downloadUrl: string;       // relative path e.g. /mmbl/api/v1/case-management/cases/{caseNo}/attachments/{id}/content
   extractedText: string;
 }
 
@@ -86,8 +95,8 @@ export class DraftDetailService {
       });
   }
 
-  loadAttachments(caseNo: string): void {
-    if (this.attachmentsLoaded()) return; // only fetch once per detail page visit
+  loadAttachments(caseNo: string, force = false): void {
+    if (this.attachmentsLoaded() && !force) return; // fetch once per visit unless forced
     this.attachmentsLoading.set(true);
     this.attachmentsError.set(null);
 
@@ -107,6 +116,43 @@ export class DraftDetailService {
         }
         this.attachmentsLoading.set(false);
       });
+  }
+
+  /** Confirmed endpoint: GET /case-management/cases/{caseNo}/attachments/{attachmentId}/content */
+  contentUrl(caseNo: string, attachmentId: number): string {
+    return `${this.base}/case-management/cases/${caseNo}/attachments/${attachmentId}/content`;
+  }
+
+  // ── Upload ────────────────────────────────────────────────────────────────
+  readonly uploading      = signal(false);
+  readonly uploadError    = signal<string | null>(null);
+
+  /**
+   * Uploads one or more files for a draft case.
+   * TODO: confirm exact endpoint + field name with backend — this assumes a
+   * standard multipart POST returning the updated attachment list. Adjust
+   * the URL/field name once backend confirms (mirrors the pattern used by
+   * the existing GET/download endpoints under /case-management/cases/{caseNo}).
+   */
+  uploadAttachments(caseNo: string, files: File[]) {
+    this.uploading.set(true);
+    this.uploadError.set(null);
+
+    const formData = new FormData();
+    files.forEach(f => formData.append('files', f, f.name));
+
+    return this.http
+      .post<AttachmentsResponse>(
+        `${this.base}/case-management/cases/${caseNo}/attachments`,
+        formData
+      )
+      .pipe(
+        catchError(err => {
+          this.uploadError.set(err.error?.message ?? err.message ?? 'Upload failed');
+          this.uploading.set(false);
+          return of(null);
+        })
+      );
   }
 
   clear(): void {

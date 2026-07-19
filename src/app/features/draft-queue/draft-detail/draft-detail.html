@@ -351,6 +351,13 @@
         @if (activeTab === 'files') {
           <div class="files-panel">
 
+            <!-- Upload button -->
+            <div class="files-toolbar">
+              <button class="upload-btn" (click)="triggerUpload()" [disabled]="uploading()">
+                <mat-icon>upload</mat-icon> Upload Attachment(s)
+              </button>
+            </div>
+
             <!-- Loading -->
             @if (attachmentsLoading()) {
               <div class="att-loading">
@@ -364,7 +371,7 @@
               <div class="att-error">
                 <mat-icon>error_outline</mat-icon>
                 <span>{{ attachmentsError() }}</span>
-                <button (click)="svc.loadAttachments(caseNo)">Retry</button>
+                <button (click)="svc.loadAttachments(caseNo, true)">Retry</button>
               </div>
             }
 
@@ -379,13 +386,13 @@
             <!-- File list (hidden when viewer is open) -->
             @if (!selectedAttachment() && attachments().length > 0) {
               <div class="att-list">
-                @for (att of attachments(); track att.graphAttachmentId; let i = $index) {
+                @for (att of attachments(); track att.attachmentId) {
                   <div class="att-item" (click)="selectAttachment(att)">
-                    <div class="att-icon att-type-{{ getFileType(att.inputFilePath) }}">
-                      <mat-icon>{{ getFileIcon(att.inputFilePath) }}</mat-icon>
+                    <div class="att-icon">
+                      <mat-icon>{{ getFileIcon(att) }}</mat-icon>
                     </div>
                     <div class="att-info">
-                      <span class="att-name">{{ getFileName(att.inputFilePath) }}</span>
+                      <span class="att-name">{{ getFileName(att) }}</span>
                       <span class="att-hint">Click to preview</span>
                     </div>
                     <mat-icon class="att-chevron">chevron_right</mat-icon>
@@ -401,7 +408,7 @@
                   <button class="viewer-back" (click)="closeViewer()">
                     <mat-icon>arrow_back</mat-icon>
                   </button>
-                  <span class="viewer-filename">{{ getFileName(att.inputFilePath) }}</span>
+                  <span class="viewer-filename">{{ getFileName(att) }}</span>
                 </div>
 
                 <!-- Preview / Text subtabs -->
@@ -431,18 +438,18 @@
                       </div>
                     }
 
-                    @if (!previewLoading() && !previewError() && previewBlobUrl() && getFileType(att.inputFilePath) === 'pdf') {
+                    @if (!previewLoading() && !previewError() && previewBlobUrl() && getRenderMode() === 'pdf') {
                       <iframe [src]="previewBlobUrl()" class="pdf-frame"></iframe>
                     }
 
-                    @if (!previewLoading() && !previewError() && previewBlobUrl() && getFileType(att.inputFilePath) === 'image') {
-                      <img [src]="previewBlobUrl()" [alt]="getFileName(att.inputFilePath)" class="preview-image" />
+                    @if (!previewLoading() && !previewError() && previewBlobUrl() && getRenderMode() === 'image') {
+                      <img [src]="previewBlobUrl()" [alt]="getFileName(att)" class="preview-image" />
                     }
 
-                    @if (!previewLoading() && !previewError() && getFileType(att.inputFilePath) === 'document') {
+                    @if (!previewLoading() && !previewError() && previewBlobUrl() && getRenderMode() === 'other') {
                       <div class="no-preview">
                         <mat-icon>description</mat-icon>
-                        <p>No preview available — check Extracted Text tab</p>
+                        <p>No inline preview available for this file type — check Extracted Text tab if available.</p>
                       </div>
                     }
 
@@ -465,6 +472,7 @@
 
           </div>
         }
+
 
         <!-- Activity tab -->
         @if (activeTab === 'activity') {
@@ -501,5 +509,49 @@
     </div><!-- /dd-right -->
 
   </div><!-- /dd-body -->
+
+  <!-- ═══ Upload Confirm Modal ═══ -->
+  @if (showUploadConfirm) {
+    <div class="modal-overlay" (click)="cancelUpload()"></div>
+    <div class="modal-card">
+      <div class="modal-head">
+        <div class="modal-icon-wrap warn"><mat-icon>upload_file</mat-icon></div>
+        <div class="modal-head-text">
+          <h3>Confirm Upload</h3>
+          <p>{{ pendingFiles.length }} file(s) · {{ formatBytes(pendingTotalBytes) }}</p>
+        </div>
+        <button class="modal-x" (click)="cancelUpload()"><mat-icon>close</mat-icon></button>
+      </div>
+
+      <div class="modal-body">
+        <div class="upload-warning">
+          <mat-icon>warning_amber</mat-icon>
+          <span>Once uploaded, attachments <strong>cannot be deleted</strong>. Please confirm before proceeding.</span>
+        </div>
+
+        <div class="pending-file-list">
+          @for (f of pendingFiles; track f.name) {
+            <div class="pending-file">
+              <mat-icon class="pf-icon">insert_drive_file</mat-icon>
+              <span class="pf-name">{{ f.name }}</span>
+              <span class="pf-size">{{ formatBytes(f.size) }}</span>
+            </div>
+          }
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button class="mf-btn ghost" (click)="cancelUpload()">Cancel</button>
+        <button class="mf-btn dark" (click)="confirmUpload()" [disabled]="uploading()">
+          @if (uploading()) {
+            <mat-spinner diameter="16"></mat-spinner> Uploading…
+          } @else {
+            <mat-icon>cloud_upload</mat-icon> Upload {{ pendingFiles.length }} file(s)
+          }
+        </button>
+      </div>
+    </div>
+  }
+
 </div>
 }

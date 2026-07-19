@@ -60,11 +60,30 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
   selectedAttachment  = signal<AttachmentItem | null>(null);
   activeViewerTab: 'preview' | 'text' = 'preview';
   previewBlobUrl      = signal<SafeResourceUrl | null>(null);  // blob: URL for display
+  previewContentType  = signal<string | null>(null);           // real MIME type from response header
   previewLoading      = signal(false);
   previewError        = signal<string | null>(null);
 
   // Track blob URLs created so we can revoke them on destroy (memory cleanup)
   private blobUrls: string[] = [];
+
+  // ── Upload flow ───────────────────────────────────────────────────────────
+  readonly ALLOWED_TYPES = [
+    'application/pdf',
+    'image/jpeg', 'image/png', 'image/gif', 'image/webp',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.ms-excel',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  ];
+  readonly ALLOWED_EXTENSIONS = ['.pdf','.jpg','.jpeg','.png','.gif','.webp','.doc','.docx','.xls','.xlsx'];
+  readonly MAX_TOTAL_BYTES = 30 * 1024 * 1024; // 30 MB cumulative cap
+
+  showUploadConfirm = false;
+  pendingFiles: File[] = [];
+  pendingTotalBytes = 0;
+  uploadValidationError = '';
+  readonly uploading    = this.svc.uploading;
 
   // ── Drag-drop ─────────────────────────────────────────────────────────────
   draggingOver: string | null = null;
@@ -159,6 +178,87 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
     if (tab !== 'files') this.selectedAttachment.set(null);
   }
 
+  // ── Upload flow ───────────────────────────────────────────────────────────
+  triggerUpload(): void {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    input.accept = this.ALLOWED_EXTENSIONS.join(',');
+    input.onchange = (e) => this.onFilesSelected(e);
+    input.click();
+  }
+
+  private currentAttachmentsBytes(): number {
+    return this.attachments().reduce((sum, a) => sum + (a.sizeBytes ?? 0), 0);
+  }
+
+  onFilesSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const selected = Array.from(input.files ?? []);
+    if (!selected.length) return;
+
+    this.uploadValidationError = '';
+    const errors: string[] = [];
+
+    const invalid = selected.filter(f =>
+      !this.ALLOWED_TYPES.includes(f.type) && !this.isAllowedByExtension(f.name)
+    );
+    if (invalid.length) {
+      errors.push(`${invalid.map(f => f.name).join(', ')}: unsupported file type.`);
+    }
+
+    const newBytes = selected.reduce((s, f) => s + f.size, 0);
+    const afterTotal = this.currentAttachmentsBytes() + newBytes;
+    if (afterTotal > this.MAX_TOTAL_BYTES) {
+      errors.push(`Total size would exceed the 30 MB cap.`);
+    }
+
+    if (errors.length) {
+      this.uploadValidationError = errors.join(' ');
+      this.snackBar.open(this.uploadValidationError, 'Close', { duration: 6000 });
+      return;
+    }
+
+    this.pendingFiles = selected.filter(f => !invalid.includes(f));
+    this.pendingTotalBytes = newBytes;
+    this.showUploadConfirm = true;
+    input.value = '';
+  }
+
+  private isAllowedByExtension(name: string): boolean {
+    const ext = '.' + name.split('.').pop()!.toLowerCase();
+    return this.ALLOWED_EXTENSIONS.includes(ext);
+  }
+
+  formatBytes(bytes: number): string {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / 1048576).toFixed(1)} MB`;
+  }
+
+  confirmUpload(): void {
+    const files = this.pendingFiles;
+    this.svc.uploadAttachments(this.caseNo, files).subscribe(res => {
+      if (res) {
+        this.snackBar.open(`${files.length} file(s) uploaded`, 'Close', { duration: 3500, panelClass: ['snack-success'] });
+        this.svc.loadAttachments(this.caseNo, true); // force refresh the list
+        this.showUploadConfirm = false;
+        this.pendingFiles = [];
+        this.pendingTotalBytes = 0;
+      } else {
+        // svc.uploadError signal is already set — surface it
+        this.snackBar.open(this.svc.uploadError() ?? 'Upload failed', 'Close', { duration: 5000, panelClass: ['snack-error'] });
+      }
+    });
+  }
+
+  cancelUpload(): void {
+    this.showUploadConfirm = false;
+    this.pendingFiles = [];
+    this.pendingTotalBytes = 0;
+    this.uploadValidationError = '';
+  }
+
   selectAttachment(att: AttachmentItem): void {
     // Revoke the previous blob URL to free memory
     const prev = this.previewBlobUrl();
@@ -173,29 +273,26 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
     this.selectedAttachment.set(att);
     this.activeViewerTab = 'preview';
     this.previewBlobUrl.set(null);
+    this.previewContentType.set(null);
     this.previewError.set(null);
 
-    // Only fetch a blob preview for pdf and image types
-    const type = this.getFileType(att.inputFilePath);
-    if (type === 'pdf' || type === 'image') {
-      this.fetchPreviewBlob(att);
-    }
+    this.fetchPreviewBlob(att);
   }
 
   /**
    * Fetch the file as a Blob via HttpClient — this carries the Bearer token
-   * automatically (the auth interceptor adds it), bypassing both the 401 and
-   * the X-Frame-Options restriction that blocked the iframe approach.
+   * automatically (the auth interceptor adds it). We don't know the file's
+   * real type upfront (fileName/contentType come back null from the list
+   * API), so we read the actual Content-Type from the response HEADER to
+   * decide how to render it — never guess from a filename extension.
    */
   private fetchPreviewBlob(att: AttachmentItem): void {
     this.previewLoading.set(true);
     this.previewError.set(null);
 
-    // Send inputFilePath as query param — the server resolves the file from its path
-    const url = `${this.base}/case-management/cases/attachment/download`;
-    const params = { filePath: att.inputFilePath };
+    const url = this.svc.contentUrl(this.caseNo, att.attachmentId);
 
-    this.http.get(url, { responseType: 'blob', params }).pipe(
+    this.http.get(url, { responseType: 'blob', observe: 'response' }).pipe(
       catchError(err => {
         this.previewError.set(err.status === 401
           ? 'Unauthorized — token may have expired. Try refreshing.'
@@ -203,10 +300,13 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
         this.previewLoading.set(false);
         return of(null);
       })
-    ).subscribe(blob => {
-      if (!blob) return;
-      const objectUrl = URL.createObjectURL(blob);
-      this.blobUrls.push(objectUrl);                   // track for cleanup
+    ).subscribe(response => {
+      if (!response || !response.body) return;
+      const contentType = response.headers.get('Content-Type') ?? response.body.type ?? 'application/octet-stream';
+      this.previewContentType.set(contentType);
+
+      const objectUrl = URL.createObjectURL(response.body);
+      this.blobUrls.push(objectUrl);
       this.previewBlobUrl.set(
         this.sanitizer.bypassSecurityTrustResourceUrl(objectUrl)
       );
@@ -217,25 +317,30 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
   closeViewer(): void {
     this.selectedAttachment.set(null);
     this.previewBlobUrl.set(null);
+    this.previewContentType.set(null);
     this.previewError.set(null);
   }
 
-  // Derive a display filename from the server path
-  getFileName(path: string): string {
-    return path.split('/').pop() ?? path;
+  /** Renderer to use based on the real Content-Type header (not filename guessing) */
+  getRenderMode(): 'pdf' | 'image' | 'other' {
+    const ct = this.previewContentType();
+    if (!ct) return 'other';
+    if (ct.includes('pdf')) return 'pdf';
+    if (ct.startsWith('image/')) return 'image';
+    return 'other';
   }
 
-  // Derive file type from extension
-  getFileType(path: string): 'pdf' | 'image' | 'document' {
-    const ext = path.split('.').pop()?.toLowerCase() ?? '';
-    if (ext === 'pdf') return 'pdf';
-    if (['jpg','jpeg','png','gif','webp','bmp'].includes(ext)) return 'image';
-    return 'document';
+  // Display label — backend doesn't return fileName yet, so fall back to a
+  // stable, readable placeholder using the attachment's own ID.
+  getFileName(att: AttachmentItem): string {
+    return att.fileName ?? `Attachment #${att.attachmentId}`;
   }
 
-  getFileIcon(path: string): string {
-    const t = this.getFileType(path);
-    return { pdf: 'picture_as_pdf', image: 'image', document: 'description' }[t];
+  getFileIcon(att: AttachmentItem): string {
+    const ct = att.contentType ?? this.previewContentType() ?? '';
+    if (ct.includes('pdf')) return 'picture_as_pdf';
+    if (ct.startsWith('image/')) return 'image';
+    return 'description';
   }
 
   // ── Actions ───────────────────────────────────────────────────────────────
