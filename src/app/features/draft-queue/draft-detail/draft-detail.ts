@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, OnDestroy, signal, computed, WritableSignal } from '@angular/core';
+import { Component, inject, OnInit, OnDestroy, HostListener, signal, computed, WritableSignal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -9,15 +9,58 @@ import { MatMenuModule } from '@angular/material/menu';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { HttpClient } from '@angular/common/http';
-import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
+import { DomSanitizer, SafeResourceUrl, SafeHtml } from '@angular/platform-browser';
 import { catchError, of } from 'rxjs';
-import { DraftDetailService, AttachmentItem } from './draft-detail.service';
+import { DraftDetailService, AttachmentItem, LeaRequester, LeaSubject, UpdateCustomerInfo, UpdateCasePayload, UpdateCaseAttachment } from './draft-detail.service';
 import { environment } from '../../../../environments/environment';
+import { IdentifierParserService, ClassifiedType } from '../../cases/case-details/identifier-parser.service';
 
-export interface IdentifierRow {
+// ── Selection Tray ───────────────────────────────────────────────────────────
+export interface TrayItem {
   id: string;
-  value: string;
+  text: string;
+  source: string;
+  selected: boolean;
+  used: boolean;
 }
+
+// A file staged for upload — appears instantly in the Files list on
+// selection, but only actually transfers to the server when Save is
+// clicked (bundled as base64 into the same update-case call).
+export interface PendingAttachment {
+  id: string;
+  file: File;
+  name: string;
+  sizeBytes: number;
+  status: 'pending' | 'uploading' | 'error';
+  errorMessage?: string;
+}
+
+// ── LEA Subjects ──────────────────────────────────────────────────────────────
+// One row per person named in the letter. CNIC/Name are single-value (a
+// person has exactly one), Contacts/Accounts are multi-value (a person can
+// have several). Keeping these linked under one Subject — rather than 3
+// independent flat lists — is what lets a dropped cluster ("name + CNIC +
+// account", picked non-contiguously) land as one coherent person record.
+export interface Subject {
+  id: string;
+  name: string;
+  cnic: string;
+  contacts: string[];
+  accounts: string[];
+}
+
+export const LEA_ACTION_TYPES: { value: string; label: string }[] = [
+  { value: 'FREEZE_ACCOUNT',              label: 'Freeze Account' },
+  { value: 'UNFREEZE_ACCOUNT',            label: 'Unfreeze Account' },
+  { value: 'PROVIDE_ACCOUNT_INFO',        label: 'Provide Account Information' },
+  { value: 'PROVIDE_TRANSACTION_HISTORY', label: 'Provide Transaction History' },
+  { value: 'BLOCK_TRANSACTION',           label: 'Block Transaction' },
+  { value: 'UNBLOCK_TRANSACTION',         label: 'Unblock Transaction' },
+  { value: 'OTHER',                       label: 'Other' },
+];
+
+type RequesterField = keyof LeaRequester;
 
 @Component({
   selector: 'app-draft-detail',
@@ -37,6 +80,7 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
   private snackBar    = inject(MatSnackBar);
   private sanitizer   = inject(DomSanitizer);
   private http        = inject(HttpClient);
+  private parser      = inject(IdentifierParserService);
   private base        = environment.apiBaseUrl;
 
   readonly detail             = this.svc.detail;
@@ -48,10 +92,75 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
 
   caseNo = '';
 
-  // ── Identifier rows ───────────────────────────────────────────────────────
-  cnicRows    = signal<IdentifierRow[]>([]);
-  contactRows = signal<IdentifierRow[]>([]);
-  accountRows = signal<IdentifierRow[]>([]);
+  // ── Department-driven view ────────────────────────────────────────────────
+  // 'LEA' → full requester/action/subjects flow, in-system lifecycle.
+  // 'CX'  → sync-only, routes to CMS or ServiceNow.
+  // Falls back to 'LEA' when backend hasn't sent initiatorDepartment yet
+  // (not yet live) — flagged in the UI as a fallback, not a real classification.
+  readonly viewMode = computed<'LEA' | 'CX'>(() => {
+    const dept = this.detail()?.initiatorDepartment;
+    return dept === 'CX' ? 'CX' : 'LEA';
+  });
+  readonly isDepartmentFallback = computed(() => !this.detail()?.initiatorDepartment);
+
+  // ── LEA: Requester ─────────────────────────────────────────────────────────
+  requester = signal<LeaRequester>({
+    name: '', designation: '', agency: '', referenceNo: '', referenceDate: '',
+  });
+
+  // ── LEA: Action ────────────────────────────────────────────────────────────
+  readonly actionTypeOptions = LEA_ACTION_TYPES;
+  selectedActionTypes = signal<Set<string>>(new Set());
+  otherActionDescription = signal('');
+
+  // ── LEA: Subjects ──────────────────────────────────────────────────────────
+  subjects = signal<Subject[]>([]);
+
+  // ── LEA: readiness gate ────────────────────────────────────────────────────
+  readonly requesterReady = computed(() => this.requester().name.trim().length > 0);
+  readonly actionReady = computed(() => {
+    const types = this.selectedActionTypes();
+    if (types.size === 0) return false;
+    if (types.has('OTHER') && this.otherActionDescription().trim().length === 0) return false;
+    return true;
+  });
+  readonly subjectsReady = computed(() =>
+    this.subjects().some(s => this.str(s.cnic).trim() || s.contacts.length > 0 || s.accounts.length > 0)
+  );
+  readonly isReadyToConfirm = computed(() =>
+    this.requesterReady() && this.actionReady() && this.subjectsReady()
+  );
+
+  // ── Dirty tracking — governs which button shows (Confirm vs Save) ─────────
+  // Starts false on load/restore. Any genuine user edit after that marks it
+  // true, which swaps "Confirm as New Case" for "Save". A successful save
+  // resets it to false, bringing "Confirm as New Case" back per the agreed
+  // flow: edit → Save appears → Save succeeds → Confirm appears again.
+  isDirty = signal(false);
+  private markDirty(): void {
+    this.isDirty.set(true);
+    // Silent local safety net (no toast) — separate from the explicit Save
+    // button, which performs the real API call below.
+    this.persistToSession();
+  }
+
+  // ── CX: system + placeholder fields (finalized fields pending) ─────────────
+  cxSystem = signal<'CMS' | 'ServiceNow' | null>(null);
+  cxFields = signal<Record<string, string>>({});
+  // TODO: placeholder field sets — replace with real CMS/ServiceNow field
+  // lists once mapping is finalized.
+  readonly cxPlaceholderFields: Record<'CMS' | 'ServiceNow', { key: string; label: string }[]> = {
+    CMS: [
+      { key: 'cms_ticket_category', label: 'Ticket Category' },
+      { key: 'cms_customer_ref',    label: 'Customer Reference' },
+      { key: 'cms_description',     label: 'Description' },
+    ],
+    ServiceNow: [
+      { key: 'snow_short_desc', label: 'Short Description' },
+      { key: 'snow_assignment_group', label: 'Assignment Group' },
+      { key: 'snow_priority',   label: 'Priority' },
+    ],
+  };
 
   // ── Right-panel tab ───────────────────────────────────────────────────────
   activeTab: 'email' | 'files' | 'activity' = 'email';
@@ -59,12 +168,10 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
   // ── Attachment viewer ─────────────────────────────────────────────────────
   selectedAttachment  = signal<AttachmentItem | null>(null);
   activeViewerTab: 'preview' | 'text' = 'preview';
-  previewBlobUrl      = signal<SafeResourceUrl | null>(null);  // blob: URL for display
-  previewContentType  = signal<string | null>(null);           // real MIME type from response header
+  previewBlobUrl      = signal<SafeResourceUrl | null>(null);
+  previewContentType  = signal<string | null>(null);
   previewLoading      = signal(false);
   previewError        = signal<string | null>(null);
-
-  // Track blob URLs created so we can revoke them on destroy (memory cleanup)
   private blobUrls: string[] = [];
 
   // ── Upload flow ───────────────────────────────────────────────────────────
@@ -77,64 +184,249 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   ];
   readonly ALLOWED_EXTENSIONS = ['.pdf','.jpg','.jpeg','.png','.gif','.webp','.doc','.docx','.xls','.xlsx'];
-  readonly MAX_TOTAL_BYTES = 30 * 1024 * 1024; // 30 MB cumulative cap
+  readonly MAX_TOTAL_BYTES = 30 * 1024 * 1024;
 
-  showUploadConfirm = false;
-  pendingFiles: File[] = [];
-  pendingTotalBytes = 0;
-  uploadValidationError = '';
-  readonly uploading    = this.svc.uploading;
+  // Signals, not plain fields — these are mutated from a raw native
+  // <input>.onchange callback (see triggerUpload), which sits outside
+  // Angular's own event-binding system. A plain field write there won't
+  // trigger change detection under zoneless Angular; a signal write always
+  // does, regardless of where the write happens.
+  showUploadConfirm = signal(false);
+  pendingFiles = signal<File[]>([]);         // staged in the confirm modal, before "Add"
+  pendingTotalBytes = signal(0);
+  uploadValidationError = signal('');
+
+  // Files staged for upload — appear instantly in the Files list once added
+  // via the confirm modal, but the actual network transfer only happens
+  // when the user clicks Save (bundled into the same update-case call as
+  // base64 bytes, per the API's caseData.attachments[].bytes field).
+  pendingAttachments = signal<PendingAttachment[]>([]);
+  readonly uploading = this.svc.saving; // attachments now upload as part of saveChanges()
 
   // ── Drag-drop ─────────────────────────────────────────────────────────────
   draggingOver: string | null = null;
+
+  // ── Selection Tray ─────────────────────────────────────────────────────────
+  readonly MAX_TRAY_ITEMS = 50;
+  trayItems  = signal<TrayItem[]>([]);
+  trayOpen   = signal(false);
+  selectionFab = signal<{ x: number; y: number; text: string; source: string } | null>(null);
+  private draggingTrayItemIds: string[] | null = null;
+  editingTrayId: string | null = null;
+  editingTrayText = '';
+
+  // "Insert from Tray" popover target — a subject id, 'new-subject', or a
+  // requester field name, or null when closed.
+  insertMenuFor: string | null = null;
 
   ngOnInit(): void {
     this.caseNo = this.route.snapshot.paramMap.get('caseNo') ?? '';
     this.svc.load(this.caseNo);
 
-    // Seed identifier rows once data arrives — use an effect-like pattern
     const interval = setInterval(() => {
       const d = this.detail();
       if (d) {
         clearInterval(interval);
-        this.seedRows(d);
+        // A saved session draft (from a previous Save click) takes priority
+        // over re-seeding from the raw API arrays — otherwise navigating
+        // away and back would silently discard the user's edits.
+        const restored = this.restoreFromSession();
+        if (!restored) this.seedFromApi(d);
       }
     }, 100);
   }
 
   ngOnDestroy(): void {
-    // Revoke all blob URLs to prevent memory leaks
     this.blobUrls.forEach(u => URL.revokeObjectURL(u));
     this.svc.clear();
   }
 
-  private seedRows(d: ReturnType<typeof this.detail>): void {
+  /**
+   * Seeds Subjects from the API's 4 flat arrays (cnic[], contact[], name[],
+   * accountNumber[]). These arrays have NO linkage hint today — if counts
+   * align 1:1 we link them into single subjects (reasonable for the common
+   * single-person case); otherwise each extra value becomes its own
+   * separate, un-linked subject rather than guessing a wrong pairing.
+   * Once backend can return already-grouped subjects, this seeding step
+   * becomes unnecessary — see LeaSubject contract in draft-detail.service.ts.
+   */
+  private seedFromApi(d: ReturnType<typeof this.detail>): void {
     if (!d) return;
-    this.cnicRows.set(
-      (d.caseData.cnic ?? []).map((v, i) => ({ id: `cnic-${i}`, value: v }))
-    );
-    this.contactRows.set(
-      (d.caseData.contact ?? []).map((v, i) => ({ id: `contact-${i}`, value: v }))
-    );
-    this.accountRows.set(
-      (d.caseData.accountNumber ?? []).map((v, i) => ({ id: `acc-${i}`, value: v }))
-    );
+
+    // customerInfoData is the correct, clean source — plain strings for
+    // cnicNumber/name/contactNumber/accountNumber. The legacy cnic[]/
+    // contact[]/name[]/accountNumber[] fields are deprecated and can come
+    // back shaped as {"0": "value"} objects rather than plain strings, so
+    // they're intentionally not used here (see DraftDetailData comments).
+    this.subjects.set(this.groupCustomerInfoIntoSubjects(d.caseData.customerInfoData ?? []));
+
+    // Parse the existing plain-string action field (if present) back into
+    // selected chips + Other description — symmetric with encodeActions().
+    if (d.caseData.action) {
+      const { types, other } = this.decodeActions(d.caseData.action);
+      this.selectedActionTypes.set(types);
+      this.otherActionDescription.set(other);
+    }
+
+    // The API's requester is a single plain string (no structured fields
+    // yet) — seed the Name field with it as a reasonable starting point;
+    // Designation/Agency/Reference stay empty until the user fills them in.
+    if (d.caseData.requester) {
+      this.requester.update(r => ({ ...r, name: r.name || d.caseData.requester! }));
+    }
   }
 
-  // ── Identifier table actions ──────────────────────────────────────────────
-  addRow(rows: WritableSignal<IdentifierRow[]>): void {
-    rows.update((list: IdentifierRow[]) => [...list, { id: `row-${Date.now()}`, value: '' }]);
+  /** Joins selected action values into the single comma-separated string the API expects */
+  private encodeActions(): string {
+    const values = [...this.selectedActionTypes()];
+    const other = this.otherActionDescription().trim();
+    return values
+      .map(v => (v === 'OTHER' && other) ? other : v)
+      .join(',');
   }
 
-  deleteRow(rows: WritableSignal<IdentifierRow[]>, id: string): void {
-    rows.update((list: IdentifierRow[]) => list.filter(r => r.id !== id));
+  /**
+   * Splits a comma-separated action string back into chip selections.
+   * Any token that matches a known action value is checked directly; any
+   * token that doesn't match becomes the "Other" free-text description
+   * (with the Other chip checked too) — symmetric with encodeActions().
+   */
+  private decodeActions(raw: string): { types: Set<string>; other: string } {
+    const known = new Set(this.actionTypeOptions.map(o => o.value));
+    const tokens = raw.split(',').map(t => t.trim()).filter(t => t);
+    const types = new Set<string>();
+    let other = '';
+
+    for (const t of tokens) {
+      if (known.has(t)) {
+        types.add(t);
+      } else {
+        types.add('OTHER');
+        other = other ? `${other}, ${t}` : t;
+      }
+    }
+    return { types, other };
   }
 
-  updateRow(rows: WritableSignal<IdentifierRow[]>, id: string, value: string): void {
-    rows.update((list: IdentifierRow[]) => list.map(r => r.id === id ? { ...r, value } : r));
+  // ── Requester / CX field updates (kept as TS methods — Angular templates
+  // don't support arrow-function expressions like `r => ({...r, x: $event})`) ──
+  updateRequesterField(field: RequesterField, value: string): void {
+    this.requester.update(r => ({ ...r, [field]: value }));
+    this.markDirty();
   }
 
-  // ── Drag-drop from email body ─────────────────────────────────────────────
+  updateCxField(key: string, value: string): void {
+    this.cxFields.update(v => ({ ...v, [key]: value }));
+    this.markDirty();
+  }
+
+  // ── Subject CRUD ──────────────────────────────────────────────────────────
+  addSubject(): Subject {
+    const s: Subject = { id: `subj-${Date.now()}-${Math.random()}`, name: '', cnic: '', contacts: [], accounts: [] };
+    this.subjects.update(list => [...list, s]);
+    this.markDirty();
+    return s;
+  }
+
+  removeSubject(id: string): void {
+    this.subjects.update(list => list.filter(s => s.id !== id));
+    this.markDirty();
+  }
+
+  updateSubjectField(id: string, field: 'name' | 'cnic', value: string): void {
+    this.subjects.update(list => list.map(s => s.id === id ? { ...s, [field]: value } : s));
+    this.markDirty();
+  }
+
+  addChip(id: string, field: 'contacts' | 'accounts', value: string): void {
+    const v = value.trim();
+    if (!v) return;
+    this.subjects.update(list => list.map(s => {
+      if (s.id !== id) return s;
+      if (s[field].includes(v)) return s; // dedupe
+      return { ...s, [field]: [...s[field], v] };
+    }));
+    this.markDirty();
+  }
+
+  removeChip(id: string, field: 'contacts' | 'accounts', value: string): void {
+    this.subjects.update(list => list.map(s =>
+      s.id === id ? { ...s, [field]: s[field].filter(v => v !== value) } : s
+    ));
+    this.markDirty();
+  }
+
+  /**
+   * Core classify-and-assign logic — shared by drag-drop onto a subject,
+   * the Tray batch-drop, and the "Insert from Tray" button fallback. Single
+   * code path so all three entry points behave identically.
+   */
+  /**
+   * Defensive string coercion — guards against .trim()/.length crashes when
+   * a Subject field arrives as something other than a plain string (a stray
+   * number, null, or a stale sessionStorage draft from before this shape
+   * existed). Every place that constructs or reads a Subject's cnic/name
+   * goes through this rather than trusting the value's type blindly.
+   */
+  private str(v: unknown): string {
+    if (typeof v === 'string') return v;
+    if (v === null || v === undefined) return '';
+    return String(v);
+  }
+
+  /** Coerces a whole Subject's fields to safe types — call at every construction site */
+  private sanitizeSubject(s: Partial<Subject> & { id: string }): Subject {
+    return {
+      id: s.id,
+      name: this.str(s.name),
+      cnic: this.str(s.cnic),
+      contacts: Array.isArray(s.contacts) ? s.contacts.map(c => this.str(c)) : [],
+      accounts: Array.isArray(s.accounts) ? s.accounts.map(a => this.str(a)) : [],
+    };
+  }
+
+  private classifyAndAssign(values: string[], subjectId: string | 'new'): number {
+    let targetId = subjectId;
+    if (targetId === 'new') {
+      const created = this.addSubject();
+      targetId = created.id;
+    }
+
+    let assigned = 0;
+    for (const raw of values) {
+      const v = raw.trim();
+      if (!v) continue;
+      const type: ClassifiedType = this.parser.classify(v);
+
+      if (type === 'name') {
+        const subj = this.subjects().find(s => s.id === targetId);
+        if (subj && !this.str(subj.name).trim()) {
+          this.updateSubjectField(targetId, 'name', v);
+          assigned++;
+        } else if (subj) {
+          this.snackBar.open(`Skipped "${v}" — subject already has a name`, 'Close', { duration: 2500 });
+        }
+      } else if (type === 'cnic') {
+        const normalized = this.parser.normalize(v, 'cnic');
+        const subj = this.subjects().find(s => s.id === targetId);
+        if (subj && !this.str(subj.cnic).trim()) {
+          this.updateSubjectField(targetId, 'cnic', normalized);
+          assigned++;
+        } else if (subj && subj.cnic !== normalized) {
+          this.snackBar.open(`Skipped — subject already has a different CNIC`, 'Close', { duration: 3000 });
+        }
+      } else if (type === 'mobile') {
+        this.addChip(targetId, 'contacts', this.parser.normalize(v, 'mobile'));
+        assigned++;
+      } else if (type === 'account') {
+        this.addChip(targetId, 'accounts', this.parser.normalize(v, 'account'));
+        assigned++;
+      }
+    }
+    return assigned;
+  }
+
+  // ── Drag-drop from email body / extracted text ─────────────────────────────
   onDragStart(event: DragEvent): void {
     const sel = window.getSelection()?.toString().trim();
     if (sel) event.dataTransfer?.setData('text/plain', sel);
@@ -147,25 +439,58 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
 
   onDragLeave(): void { this.draggingOver = null; }
 
-  onDrop(event: DragEvent, rows: WritableSignal<IdentifierRow[]>): void {
+  /** Drop onto a subject card (or the "add new subject" zone) */
+  onDropOnSubject(event: DragEvent, subjectId: string | 'new'): void {
     event.preventDefault();
     this.draggingOver = null;
     const text = event.dataTransfer?.getData('text/plain')?.trim();
     if (!text) return;
 
-    // Multi-line drop: split into separate rows
     const values = text.split(/\r?\n/).map(v => v.trim()).filter(v => v);
-    rows.update((list: IdentifierRow[]) => {
-      const next = [...list];
-      values.forEach(v => {
-        // Fill empty rows first, then append
-        const empty = next.find(r => !r.value);
-        if (empty) empty.value = v;
-        else next.push({ id: `drop-${Date.now()}-${Math.random()}`, value: v });
-      });
+    const added = this.classifyAndAssign(values, subjectId);
+
+    if (this.draggingTrayItemIds?.length) {
+      const ids = new Set(this.draggingTrayItemIds);
+      this.trayItems.update(items => items.map(i => ids.has(i.id) ? { ...i, used: true } : i));
+      this.draggingTrayItemIds = null;
+    }
+
+    if (added > 0) this.snackBar.open(`${added} value(s) added`, 'Close', { duration: 2000 });
+  }
+
+  /** Drop onto a single-value Requester field */
+  onDropOnRequester(event: DragEvent, field: RequesterField): void {
+    event.preventDefault();
+    this.draggingOver = null;
+    const text = event.dataTransfer?.getData('text/plain')?.trim();
+    if (!text) return;
+
+    const firstLine = text.split(/\r?\n/)[0].trim();
+    if (!firstLine) return;
+
+    this.requester.update(r => ({ ...r, [field]: firstLine }));
+    this.markDirty();
+
+    if (this.draggingTrayItemIds?.length) {
+      const ids = new Set(this.draggingTrayItemIds);
+      this.trayItems.update(items => items.map(i => ids.has(i.id) ? { ...i, used: true } : i));
+      this.draggingTrayItemIds = null;
+    }
+    this.snackBar.open('Value added', 'Close', { duration: 1800 });
+  }
+
+  toggleActionType(value: string): void {
+    this.selectedActionTypes.update(set => {
+      const next = new Set(set);
+      next.has(value) ? next.delete(value) : next.add(value);
       return next;
     });
-    this.snackBar.open(`${values.length} value(s) added`, 'Close', { duration: 2000 });
+    this.markDirty();
+  }
+
+  updateOtherActionDescription(value: string): void {
+    this.otherActionDescription.set(value);
+    this.markDirty();
   }
 
   // ── Tab switch — lazy-load attachments on first visit ────────────────────
@@ -174,7 +499,6 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
     if (tab === 'files' && !this.svc.attachmentsLoaded()) {
       this.svc.loadAttachments(this.caseNo);
     }
-    // deselect when switching away
     if (tab !== 'files') this.selectedAttachment.set(null);
   }
 
@@ -189,7 +513,9 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
   }
 
   private currentAttachmentsBytes(): number {
-    return this.attachments().reduce((sum, a) => sum + (a.sizeBytes ?? 0), 0);
+    const uploaded = this.attachments().reduce((sum, a) => sum + (a.sizeBytes ?? 0), 0);
+    const pending = this.pendingAttachments().reduce((sum, p) => sum + p.sizeBytes, 0);
+    return uploaded + pending;
   }
 
   onFilesSelected(event: Event): void {
@@ -197,7 +523,7 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
     const selected = Array.from(input.files ?? []);
     if (!selected.length) return;
 
-    this.uploadValidationError = '';
+    this.uploadValidationError.set('');
     const errors: string[] = [];
 
     const invalid = selected.filter(f =>
@@ -214,14 +540,15 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
     }
 
     if (errors.length) {
-      this.uploadValidationError = errors.join(' ');
-      this.snackBar.open(this.uploadValidationError, 'Close', { duration: 6000 });
+      const msg = errors.join(' ');
+      this.uploadValidationError.set(msg);
+      this.snackBar.open(msg, 'Close', { duration: 6000 });
       return;
     }
 
-    this.pendingFiles = selected.filter(f => !invalid.includes(f));
-    this.pendingTotalBytes = newBytes;
-    this.showUploadConfirm = true;
+    this.pendingFiles.set(selected.filter(f => !invalid.includes(f)));
+    this.pendingTotalBytes.set(newBytes);
+    this.showUploadConfirm.set(true);
     input.value = '';
   }
 
@@ -236,31 +563,61 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
     return `${(bytes / 1048576).toFixed(1)} MB`;
   }
 
+  /**
+   * Stages the confirmed files locally — instant, no network call. They
+   * appear in the Files list immediately with a "Pending Upload" badge.
+   * The actual transfer happens on Save, bundled into the same
+   * update-case request as base64 bytes.
+   */
   confirmUpload(): void {
-    const files = this.pendingFiles;
-    this.svc.uploadAttachments(this.caseNo, files).subscribe(res => {
-      if (res) {
-        this.snackBar.open(`${files.length} file(s) uploaded`, 'Close', { duration: 3500, panelClass: ['snack-success'] });
-        this.svc.loadAttachments(this.caseNo, true); // force refresh the list
-        this.showUploadConfirm = false;
-        this.pendingFiles = [];
-        this.pendingTotalBytes = 0;
-      } else {
-        // svc.uploadError signal is already set — surface it
-        this.snackBar.open(this.svc.uploadError() ?? 'Upload failed', 'Close', { duration: 5000, panelClass: ['snack-error'] });
-      }
-    });
+    const staged: PendingAttachment[] = this.pendingFiles().map(file => ({
+      id: `pending-${Date.now()}-${Math.random()}`,
+      file,
+      name: file.name,
+      sizeBytes: file.size,
+      status: 'pending',
+    }));
+
+    this.pendingAttachments.update(list => [...list, ...staged]);
+    this.markDirty();
+
+    this.showUploadConfirm.set(false);
+    this.pendingFiles.set([]);
+    this.pendingTotalBytes.set(0);
+
+    this.snackBar.open(
+      `${staged.length} file(s) staged — will upload when you click Save`,
+      'Close', { duration: 3000 }
+    );
+  }
+
+  removePendingAttachment(id: string): void {
+    this.pendingAttachments.update(list => list.filter(p => p.id !== id));
+    this.markDirty();
   }
 
   cancelUpload(): void {
-    this.showUploadConfirm = false;
-    this.pendingFiles = [];
-    this.pendingTotalBytes = 0;
-    this.uploadValidationError = '';
+    this.showUploadConfirm.set(false);
+    this.pendingFiles.set([]);
+    this.pendingTotalBytes.set(0);
+    this.uploadValidationError.set('');
+  }
+
+  /** Reads a File as base64 (without the data-URL prefix) for the update-case payload */
+  private fileToBase64(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = reader.result as string;
+        const base64 = result.includes(',') ? result.split(',')[1] : result;
+        resolve(base64);
+      };
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    });
   }
 
   selectAttachment(att: AttachmentItem): void {
-    // Revoke the previous blob URL to free memory
     const prev = this.previewBlobUrl();
     if (prev) {
       const url = (prev as any).changingThisBreaksApplicationSecurity ?? '';
@@ -279,13 +636,6 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
     this.fetchPreviewBlob(att);
   }
 
-  /**
-   * Fetch the file as a Blob via HttpClient — this carries the Bearer token
-   * automatically (the auth interceptor adds it). We don't know the file's
-   * real type upfront (fileName/contentType come back null from the list
-   * API), so we read the actual Content-Type from the response HEADER to
-   * decide how to render it — never guess from a filename extension.
-   */
   private fetchPreviewBlob(att: AttachmentItem): void {
     this.previewLoading.set(true);
     this.previewError.set(null);
@@ -321,7 +671,6 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
     this.previewError.set(null);
   }
 
-  /** Renderer to use based on the real Content-Type header (not filename guessing) */
   getRenderMode(): 'pdf' | 'image' | 'other' {
     const ct = this.previewContentType();
     if (!ct) return 'other';
@@ -330,8 +679,6 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
     return 'other';
   }
 
-  // Display label — backend doesn't return fileName yet, so fall back to a
-  // stable, readable placeholder using the attachment's own ID.
   getFileName(att: AttachmentItem): string {
     return att.fileName ?? `Attachment #${att.attachmentId}`;
   }
@@ -343,33 +690,481 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
     return 'description';
   }
 
-  // ── Actions ───────────────────────────────────────────────────────────────
-  goBack(): void { this.router.navigate(['/draft-cases']); }
+  // ── Selection Tray ─────────────────────────────────────────────────────────
+  onSelectableMouseUp(event: MouseEvent, source: string): void {
+    const selection = window.getSelection();
+    const text = selection?.toString().trim();
 
-  confirmAsNew(): void {
-    this.snackBar.open(`Confirming ${this.caseNo} as new case…`, 'Close', { duration: 3000 });
-    // TODO: POST /case-management/cases/draft/:caseNo/confirm
+    if (!selection || !text || selection.rangeCount === 0) {
+      this.selectionFab.set(null);
+      return;
+    }
+
+    const range = selection.getRangeAt(0);
+    const rect = range.getBoundingClientRect();
+
+    this.selectionFab.set({
+      x: rect.right + window.scrollX,
+      y: rect.top + window.scrollY - 36,
+      text,
+      source,
+    });
   }
 
-  assignToDept(dept: string): void {
-    this.snackBar.open(`Assigned to ${dept}`, 'Close', { duration: 3000, panelClass: ['snack-success'] });
+  addSelectionToTray(): void {
+    const fab = this.selectionFab();
+    if (!fab) return;
+
+    if (this.trayItems().length >= this.MAX_TRAY_ITEMS) {
+      this.snackBar.open(`Tray is full (max ${this.MAX_TRAY_ITEMS} items) — remove some items first`, 'Close', { duration: 3500 });
+      return;
+    }
+
+    const alreadyThere = this.trayItems().some(i => i.text === fab.text);
+    if (alreadyThere) {
+      this.snackBar.open('Already in tray', 'Close', { duration: 2000 });
+      this.selectionFab.set(null);
+      window.getSelection()?.removeAllRanges();
+      return;
+    }
+
+    this.trayItems.update(items => [
+      ...items,
+      { id: `tray-${Date.now()}-${Math.random()}`, text: fab.text, source: fab.source, selected: false, used: false },
+    ]);
+    this.trayOpen.set(true);
+    this.selectionFab.set(null);
+    window.getSelection()?.removeAllRanges();
+    this.snackBar.open('Added to tray', 'Close', { duration: 1800 });
+  }
+
+  dismissSelectionFab(): void {
+    this.selectionFab.set(null);
+  }
+
+  @HostListener('document:mousedown', ['$event'])
+  onDocumentMouseDown(event: MouseEvent): void {
+    const target = event.target as HTMLElement;
+
+    if (this.selectionFab() && !target.closest('.selection-fab')) {
+      this.selectionFab.set(null);
+    }
+
+    if (this.insertMenuFor && !target.closest('.insert-tray-menu') && !target.closest('.insert-tray-trigger')) {
+      this.insertMenuFor = null;
+    }
+  }
+
+  toggleTray(): void {
+    this.trayOpen.update(v => !v);
+  }
+
+  removeTrayItem(id: string): void {
+    this.trayItems.update(items => items.filter(i => i.id !== id));
+  }
+
+  clearTray(): void {
+    if (this.trayItems().length === 0) return;
+    this.trayItems.set([]);
+    this.snackBar.open('Tray cleared', 'Close', { duration: 2000 });
+  }
+
+  toggleTrayItemSelected(id: string): void {
+    this.trayItems.update(items => items.map(i => i.id === id ? { ...i, selected: !i.selected } : i));
+  }
+
+  isAllTraySelected(): boolean {
+    const items = this.trayItems();
+    return items.length > 0 && items.every(i => i.selected);
+  }
+
+  toggleSelectAllTray(): void {
+    const allSelected = this.isAllTraySelected();
+    this.trayItems.update(items => items.map(i => ({ ...i, selected: !allSelected })));
+  }
+
+  selectedTrayCount(): number {
+    return this.trayItems().filter(i => i.selected).length;
+  }
+
+  startEditTrayItem(item: TrayItem, event: MouseEvent): void {
+    event.stopPropagation();
+    this.editingTrayId = item.id;
+    this.editingTrayText = item.text;
+  }
+
+  saveEditTrayItem(id: string): void {
+    const trimmed = this.editingTrayText.trim();
+    if (!trimmed) {
+      this.snackBar.open('Value cannot be empty', 'Close', { duration: 2000 });
+      return;
+    }
+    this.trayItems.update(items => items.map(i => i.id === id ? { ...i, text: trimmed } : i));
+    this.editingTrayId = null;
+    this.editingTrayText = '';
+  }
+
+  cancelEditTrayItem(): void {
+    this.editingTrayId = null;
+    this.editingTrayText = '';
+  }
+
+  onTrayItemDragStart(event: DragEvent, item: TrayItem): void {
+    const selectedItems = this.trayItems().filter(i => i.selected);
+    const batch = selectedItems.length > 1 && item.selected ? selectedItems : [item];
+
+    const payload = batch.map(i => i.text).join('\n');
+    event.dataTransfer?.setData('text/plain', payload);
+    event.dataTransfer!.effectAllowed = 'copy';
+    this.draggingTrayItemIds = batch.map(i => i.id);
+  }
+
+  onTrayBatchDragStart(event: DragEvent): void {
+    const selectedItems = this.trayItems().filter(i => i.selected);
+    if (!selectedItems.length) {
+      event.preventDefault();
+      return;
+    }
+    const payload = selectedItems.map(i => i.text).join('\n');
+    event.dataTransfer?.setData('text/plain', payload);
+    event.dataTransfer!.effectAllowed = 'copy';
+    this.draggingTrayItemIds = selectedItems.map(i => i.id);
+  }
+
+  // ── Non-drag fallback: "Insert from Tray" ──────────────────────────────────
+  openInsertMenu(targetId: string): void {
+    this.insertMenuFor = this.insertMenuFor === targetId ? null : targetId;
+  }
+
+  closeInsertMenu(): void {
+    this.insertMenuFor = null;
+  }
+
+  insertTrayItemOntoSubject(subjectId: string | 'new', item: TrayItem): void {
+    this.classifyAndAssign([item.text], subjectId);
+    this.trayItems.update(items => items.map(i => i.id === item.id ? { ...i, used: true } : i));
+    this.snackBar.open('Value inserted', 'Close', { duration: 1800 });
+  }
+
+  insertCheckedTrayItemsOntoSubject(subjectId: string | 'new'): void {
+    const selectedItems = this.trayItems().filter(i => i.selected);
+    if (!selectedItems.length) return;
+    const values = selectedItems.map(i => i.text);
+    const added = this.classifyAndAssign(values, subjectId);
+    const ids = new Set(selectedItems.map(i => i.id));
+    this.trayItems.update(items => items.map(i => ids.has(i.id) ? { ...i, used: true } : i));
+    this.insertMenuFor = null;
+    this.snackBar.open(`${added} value(s) inserted`, 'Close', { duration: 2000 });
+  }
+
+  insertTrayItemOntoRequester(field: RequesterField, item: TrayItem): void {
+    this.requester.update(r => ({ ...r, [field]: item.text }));
+    this.markDirty();
+    this.trayItems.update(items => items.map(i => i.id === item.id ? { ...i, used: true } : i));
+    this.insertMenuFor = null;
+    this.snackBar.open('Value inserted', 'Close', { duration: 1800 });
+  }
+
+  // ── Actions ───────────────────────────────────────────────────────────────
+  // ── Text highlighting (email body + extracted text) ──────────────────────────
+  // Amber = looks like a CNIC/phone/account and ISN'T captured in any subject
+  // yet (the primary "here's what to grab" signal). Muted green = already
+  // captured. Names are not scanned — free-text name detection via regex is
+  // too unreliable and would flag ordinary sentences constantly.
+  private normalizedCapturedValues(): Set<string> {
+    const set = new Set<string>();
+    for (const s of this.subjects()) {
+      const cnic = this.str(s.cnic);
+      if (cnic.trim()) set.add(this.parser.normalize(cnic, 'cnic'));
+      (s.contacts ?? []).forEach(c => set.add(this.parser.normalize(this.str(c), 'mobile')));
+      (s.accounts ?? []).forEach(a => set.add(this.parser.normalize(this.str(a), 'account')));
+    }
+    return set;
+  }
+
+  private escapeHtml(s: string): string {
+    return s
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
+  }
+
+  /**
+   * Builds sanitized HTML for a block of text with identifier-shaped
+   * substrings wrapped in <mark> tags. Everything except our own <mark>
+   * wrapper is HTML-escaped before insertion — the source text (email/OCR
+   * content) is never interpreted as markup, only ever as escaped text
+   * content, regardless of what it contains.
+   */
+  /**
+   * Memoized per raw-text input, keyed by a fingerprint of currently
+   * captured values. This is essential, not just an optimization: an
+   * [innerHTML] binding re-evaluates its expression on every change
+   * detection cycle. Without caching, a brand-new SafeHtml object gets
+   * returned every time — including on the mousedown that starts a text
+   * selection drag (our document-level mousedown listener triggers a CD
+   * pass) — and Angular rewrites the <pre>'s DOM subtree in response,
+   * destroying any selection the instant it starts. Returning the SAME
+   * cached object reference when nothing relevant changed lets Angular's
+   * identity check skip the DOM write entirely, leaving an in-progress
+   * selection undisturbed.
+   */
+  private highlightCache = new Map<string, { fingerprint: string; html: SafeHtml }>();
+
+  highlightedHtml(text: string): SafeHtml {
+    if (!text) return this.sanitizer.bypassSecurityTrustHtml('');
+
+    const captured = this.normalizedCapturedValues();
+    const fingerprint = [...captured].sort().join('|');
+
+    const cached = this.highlightCache.get(text);
+    if (cached && cached.fingerprint === fingerprint) {
+      return cached.html;
+    }
+
+    const candidates = this.parser.findCandidates(text);
+
+    let out = '';
+    let cursor = 0;
+
+    for (const c of candidates) {
+      out += this.escapeHtml(text.slice(cursor, c.start));
+
+      const normalized = this.parser.normalize(c.raw, c.type);
+      const isCaptured = captured.has(normalized);
+      const cls = isCaptured ? 'hl-matched' : 'hl-unmatched';
+      const title = isCaptured
+        ? 'Already captured in Subjects'
+        : `Looks like a ${c.type === 'cnic' ? 'CNIC' : c.type === 'mobile' ? 'phone number' : 'account number'} — not yet captured`;
+
+      out += `<mark class="${cls}" title="${this.escapeHtml(title)}">${this.escapeHtml(c.raw)}</mark>`;
+      cursor = c.end;
+    }
+    out += this.escapeHtml(text.slice(cursor));
+
+    const html = this.sanitizer.bypassSecurityTrustHtml(out);
+    this.highlightCache.set(text, { fingerprint, html });
+    return html;
+  }
+
+
+  // ── Save (real API) ────────────────────────────────────────────────────────
+  private sessionKey(): string { return `lea-draft-${this.caseNo}`; }
+  lastSavedAt = signal<Date | null>(null);
+  readonly saving = this.svc.saving;
+
+  /**
+   * Maps Subjects (which support MULTIPLE contacts/accounts per person) to
+   * the update API's customerInfoData shape (ONE contactNumber and ONE
+   * accountNumber per row). Contacts and accounts are zipped by index —
+   * row i carries contacts[i] and accounts[i] — producing
+   * max(contacts.length, accounts.length, 1) rows per subject so no
+   * captured value is silently dropped. A subject with only a name/CNIC
+   * and no contacts/accounts yet still emits exactly one row.
+   *
+   * NOTE: this is a proposed mapping, not a backend-confirmed one — the
+   * API has no concept of "these N contacts and M accounts belong to the
+   * same person" beyond repeating name/cnic across their rows. Flag to
+   * backend if a different shape (e.g. contacts/accounts as arrays) is
+   * preferred going forward.
+   */
+  private buildCustomerInfoData(): UpdateCustomerInfo[] {
+    const rows: UpdateCustomerInfo[] = [];
+    for (const s of this.subjects()) {
+      const rowCount = Math.max(s.contacts.length, s.accounts.length, 1);
+      for (let i = 0; i < rowCount; i++) {
+        rows.push({
+          cnicNumber: s.cnic,
+          name: s.name,
+          contactNumber: s.contacts[i] ?? '',
+          accountNumber: s.accounts[i] ?? '',
+        });
+      }
+    }
+    return rows;
+  }
+
+  /** Serializes the structured Requester into the API's single plain string field */
+  private buildRequesterString(): string {
+    const r = this.requester();
+    const parts = [r.name, r.designation, r.agency].filter(p => p.trim());
+    let out = parts.join(', ');
+    if (r.referenceNo || r.referenceDate) {
+      const ref = [r.referenceNo, r.referenceDate].filter(p => p.trim()).join(' dated ');
+      out += out ? ` (Ref: ${ref})` : `Ref: ${ref}`;
+    }
+    return out;
+  }
+
+  private async buildUpdatePayload(): Promise<UpdateCasePayload> {
+    const attachments: UpdateCaseAttachment[] = [];
+    for (const p of this.pendingAttachments()) {
+      const bytes = await this.fileToBase64(p.file);
+      attachments.push({
+        fileName: p.name,
+        contentType: p.file.type || 'application/octet-stream',
+        sizeBytes: p.sizeBytes,
+        bytes,
+      });
+    }
+
+    return {
+      priority: this.detail()?.priority ?? 'NORMAL',
+      tags: [], // sent empty for now, per current scope
+      caseData: {
+        action: this.encodeActions(),
+        requester: this.buildRequesterString(),
+        customerInfoData: this.buildCustomerInfoData(),
+        attachments, // new, not-yet-uploaded files — sent as base64 bytes,
+                     // uploaded in the same call as the rest of the form
+      },
+    };
+  }
+
+  saveChanges(): void {
+    if (this.viewMode() !== 'LEA') {
+      // CX save endpoint doesn't exist yet — session-only placeholder so
+      // the button remains functional rather than a dead end.
+      this.persistToSession();
+      this.lastSavedAt.set(new Date());
+      this.isDirty.set(false);
+      this.snackBar.open('Changes saved locally (CX save endpoint pending)', 'Close', { duration: 3000 });
+      return;
+    }
+
+    const hasPending = this.pendingAttachments().length > 0;
+    if (hasPending) {
+      // Show a loading state on staged attachments while they're being
+      // encoded + transferred, so the Files list gives clear feedback
+      // rather than looking frozen during the save.
+      this.pendingAttachments.update(list => list.map(p => ({ ...p, status: 'uploading' as const })));
+    }
+
+    this.buildUpdatePayload().then(payload => {
+      this.svc.updateCase(this.caseNo, payload).subscribe(res => {
+        if (res) {
+          this.lastSavedAt.set(new Date());
+          this.isDirty.set(false);
+          try { sessionStorage.removeItem(this.sessionKey()); } catch { /* ignore */ }
+
+          // Re-sync local state from what the server actually persisted,
+          // per the agreed response shape (id/partyIndex ignored).
+          if (res.data?.caseData) {
+            const { types, other } = this.decodeActions(res.data.caseData.action ?? '');
+            this.selectedActionTypes.set(types);
+            this.otherActionDescription.set(other);
+            this.subjects.set(this.groupCustomerInfoIntoSubjects(res.data.caseData.customerInfoData ?? []));
+          }
+
+          if (hasPending) {
+            this.pendingAttachments.set([]);
+            this.svc.loadAttachments(this.caseNo, true); // refresh with the real, now-persisted attachments
+          }
+
+          this.snackBar.open(
+            hasPending ? 'Changes and attachments saved' : 'Changes saved',
+            'Close', { duration: 2200, panelClass: ['snack-success'] }
+          );
+        } else {
+          if (hasPending) {
+            // Keep staged files so nothing is lost — mark them errored, retryable
+            this.pendingAttachments.update(list => list.map(p => ({ ...p, status: 'error' as const, errorMessage: this.svc.saveError() ?? undefined })));
+          }
+          this.snackBar.open(this.svc.saveError() ?? 'Save failed', 'Close', { duration: 4500, panelClass: ['snack-error'] });
+        }
+      });
+    });
+  }
+
+  /**
+   * Reverses buildCustomerInfoData(): groups flat customerInfoData rows
+   * back into Subjects by matching cnicNumber (falling back to name when
+   * CNIC is blank), merging each row's contact/account back into that
+   * subject's chip lists.
+   */
+  private groupCustomerInfoIntoSubjects(rows: UpdateCustomerInfo[]): Subject[] {
+    const byKey = new Map<string, Subject>();
+    for (const row of rows) {
+      const cnicStr = this.str(row.cnicNumber);
+      const nameStr = this.str(row.name);
+      const contactStr = this.str(row.contactNumber);
+      const accountStr = this.str(row.accountNumber);
+      const key = cnicStr.trim() || nameStr.trim() || `row-${byKey.size}`;
+
+      let subj = byKey.get(key);
+      if (!subj) {
+        subj = this.sanitizeSubject({ id: `subj-${key}`, name: nameStr, cnic: cnicStr, contacts: [], accounts: [] });
+        byKey.set(key, subj);
+      }
+      if (contactStr.trim() && !subj.contacts.includes(contactStr)) subj.contacts.push(contactStr);
+      if (accountStr.trim() && !subj.accounts.includes(accountStr)) subj.accounts.push(accountStr);
+    }
+    return [...byKey.values()];
+  }
+
+  /** Silent local safety net — no toast, distinct from the explicit Save button's real API call */
+  private persistToSession(): void {
+    try {
+      sessionStorage.setItem(this.sessionKey(), JSON.stringify({
+        requester: this.requester(),
+        actionTypes: [...this.selectedActionTypes()],
+        otherActionDescription: this.otherActionDescription(),
+        subjects: this.subjects(),
+        savedAt: new Date().toISOString(),
+      }));
+    } catch { /* storage unavailable — safety net only, not critical */ }
+  }
+
+  /** Restores a previously-unsaved session draft for this case, if one exists */
+  private restoreFromSession(): boolean {
+    try {
+      const raw = sessionStorage.getItem(this.sessionKey());
+      if (!raw) return false;
+      const saved = JSON.parse(raw);
+
+      this.requester.set(saved.requester ?? this.requester());
+      this.selectedActionTypes.set(new Set(saved.actionTypes ?? []));
+      this.otherActionDescription.set(saved.otherActionDescription ?? '');
+      this.subjects.set((saved.subjects ?? []).map((s: any) => this.sanitizeSubject(s)));
+      this.isDirty.set(true); // restored session data is unsaved by definition
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  goBack(): void { this.router.navigate(['/draft-cases']); }
+
+  readonly confirming = this.svc.confirming;
+
+  confirmAsNew(): void {
+    if (this.viewMode() === 'LEA' && !this.isReadyToConfirm()) {
+      this.snackBar.open('Complete the required fields before confirming', 'Close', { duration: 3000 });
+      return;
+    }
+
+    this.svc.confirmCaseStatus(this.caseNo, 'CONFIRMED').subscribe(res => {
+      if (res) {
+        try { sessionStorage.removeItem(this.sessionKey()); } catch { /* ignore */ }
+        this.snackBar.open(`${this.caseNo} confirmed — moved to Confirmed Cases`, 'Close', {
+          duration: 3500, panelClass: ['snack-success'],
+        });
+        this.goBack();
+      } else {
+        this.snackBar.open(this.svc.confirmError() ?? 'Failed to confirm case', 'Close', {
+          duration: 4500, panelClass: ['snack-error'],
+        });
+      }
+    });
   }
 
   rejectDraft(): void {
     this.snackBar.open(`Draft ${this.caseNo} rejected`, 'Undo', { duration: 3000 });
-    // TODO: POST /case-management/cases/draft/:caseNo/reject
   }
 
   // ── Helpers ───────────────────────────────────────────────────────────────
-  departments = [
-    'Fraud Investigation Unit',
-    'Customer Care',
-    'Compliance',
-    'Data Resolution Unit',
-    'Legal & Compliance Review',
-    'Technical Operations',
-  ];
-
   formatDate(iso: string): string {
     if (!iso) return '—';
     return new Date(iso).toLocaleString('en-GB', {

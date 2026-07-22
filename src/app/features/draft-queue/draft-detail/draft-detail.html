@@ -42,22 +42,36 @@
     </div>
 
     <div class="dd-topbar-actions">
-      <!-- Assign to department -->
-      <button class="tb-btn ghost" [matMenuTriggerFor]="assignMenu">
-        <mat-icon>group_add</mat-icon> Assign to Dept
-      </button>
-      <mat-menu #assignMenu="matMenu">
-        @for (dept of departments; track dept) {
-          <button mat-menu-item (click)="assignToDept(dept)">
-            <mat-icon>corporate_fare</mat-icon> {{ dept }}
+      <!-- Save (only while there are unsaved changes) -->
+      @if (isDirty()) {
+        <div class="save-group">
+          <button class="tb-btn dark" (click)="saveChanges()" [disabled]="saving()">
+            @if (saving()) {
+              <mat-spinner diameter="16"></mat-spinner> Saving…
+            } @else {
+              <mat-icon>save</mat-icon> Save
+            }
           </button>
-        }
-      </mat-menu>
+        </div>
+      }
 
-      <!-- Confirm as new -->
-      <button class="tb-btn green" (click)="confirmAsNew()">
-        <mat-icon>add_circle</mat-icon> Confirm as New Case
-      </button>
+      <!-- Confirm as new (only once there's nothing unsaved) -->
+      @if (!isDirty()) {
+        <div class="save-group">
+          @if (lastSavedAt(); as saved) {
+            <span class="last-saved-note" matTooltip="Saved to backend">
+              <mat-icon>check_circle</mat-icon> Saved {{ saved | date:'shortTime' }}
+            </span>
+          }
+          <button class="tb-btn green" (click)="confirmAsNew()" [disabled]="confirming()">
+            @if (confirming()) {
+              <mat-spinner diameter="16"></mat-spinner> Confirming…
+            } @else {
+              <mat-icon>add_circle</mat-icon> Confirm as New Case
+            }
+          </button>
+        </div>
+      }
 
       <!-- More -->
       <button class="tb-btn icon" [matMenuTriggerFor]="moreMenu" matTooltip="More actions">
@@ -108,6 +122,14 @@
       <!-- Case Information card -->
       <div class="dd-card">
         <h3 class="dd-card-title"><mat-icon>info</mat-icon> Case Information</h3>
+
+        @if (isDepartmentFallback()) {
+          <div class="dept-fallback-note">
+            <mat-icon>info_outline</mat-icon>
+            Department not yet provided by API — showing LEA view as default
+          </div>
+        }
+
         <div class="field-grid">
           <div class="field-row">
             <span class="field-label">Case No.</span>
@@ -121,14 +143,18 @@
             <span class="field-label">Priority</span>
             <span class="field-value"><span class="priority-chip {{ priorityClass(d.priority) }}"><mat-icon>flag</mat-icon> {{ priorityLabel(d.priority) }}</span></span>
           </div>
-          <div class="field-row">
-            <span class="field-label">Requester</span>
-            <span class="field-value" [class.empty]="!d.caseData.requester">{{ d.caseData.requester || '— not specified —' }}</span>
-          </div>
-          <div class="field-row">
-            <span class="field-label">Action</span>
-            <span class="field-value" [class.empty]="!d.caseData.action">{{ d.caseData.action || '— pending —' }}</span>
-          </div>
+          @if (d.initiatorDepartment) {
+            <div class="field-row">
+              <span class="field-label">Initiator Dept.</span>
+              <span class="field-value"><span class="dept-chip">{{ d.initiatorDepartment }}</span></span>
+            </div>
+          }
+          @if (d.currentDepartment) {
+            <div class="field-row">
+              <span class="field-label">Current Dept.</span>
+              <span class="field-value"><span class="dept-chip current">{{ d.currentDepartment }}</span></span>
+            </div>
+          }
           <div class="field-row">
             <span class="field-label">Assigned To</span>
             <span class="field-value" [class.empty]="!d.assignedTo">{{ d.assignedTo || '— unassigned —' }}</span>
@@ -154,140 +180,248 @@
         </div>
       </div>
 
-      <!-- ── CNIC Table ── -->
-      <div class="dd-card">
-        <div class="id-table-header">
-          <h3 class="dd-card-title"><mat-icon>fingerprint</mat-icon> CNIC / Identity Numbers</h3>
-          <button class="add-row-btn" (click)="addRow(cnicRows)">
-            <mat-icon>add</mat-icon> Add Row
-          </button>
+      <!-- ═══════════════ LEA VIEW ═══════════════ -->
+      @if (viewMode() === 'LEA') {
+
+        <!-- Readiness checklist -->
+        <div class="dd-card readiness-card">
+          <h3 class="dd-card-title"><mat-icon>checklist</mat-icon> Confirmation Readiness</h3>
+          <div class="readiness-pills">
+            <span class="readiness-pill" [class.ready]="requesterReady()">
+              <mat-icon>{{ requesterReady() ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon> Requester
+            </span>
+            <span class="readiness-pill" [class.ready]="actionReady()">
+              <mat-icon>{{ actionReady() ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon> Action
+            </span>
+            <span class="readiness-pill" [class.ready]="subjectsReady()">
+              <mat-icon>{{ subjectsReady() ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon> Subject
+            </span>
+          </div>
         </div>
 
-        <div class="id-dropzone"
-             [class.drag-over]="draggingOver === 'cnic'"
-             (dragover)="onDragOver($event, 'cnic')"
-             (dragleave)="onDragLeave()"
-             (drop)="onDrop($event, cnicRows)">
-
-          @if (cnicRows().length === 0) {
-            <div class="id-empty">
-              <mat-icon>fingerprint</mat-icon>
-              <p>Drop extracted values here or click <strong>Add Row</strong></p>
+        <!-- Requester card -->
+        <div class="dd-card">
+          <h3 class="dd-card-title"><mat-icon>badge</mat-icon> Requester</h3>
+          <div class="req-grid">
+            <div class="req-field">
+              <label>Name</label>
+              <input class="req-input" [class.drag-over]="draggingOver === 'req-name'"
+                     [ngModel]="requester().name" (ngModelChange)="updateRequesterField('name', $event)"
+                     (dragover)="onDragOver($event, 'req-name')" (dragleave)="onDragLeave()"
+                     (drop)="onDropOnRequester($event, 'name')" placeholder="Drop or type name" />
             </div>
-          } @else {
-            <table class="id-table">
-              <thead><tr><th>#</th><th>CNIC Value</th><th></th></tr></thead>
-              <tbody>
-                @for (row of cnicRows(); track row.id; let i = $index) {
-                  <tr>
-                    <td class="row-num">{{ i + 1 }}</td>
-                    <td>
-                      <input class="id-input" [(ngModel)]="row.value"
-                             (ngModelChange)="updateRow(cnicRows, row.id, $event)"
-                             placeholder="XXXXX-XXXXXXX-X" />
-                    </td>
-                    <td>
-                      <button class="del-btn" (click)="deleteRow(cnicRows, row.id)" matTooltip="Remove">
-                        <mat-icon>close</mat-icon>
-                      </button>
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
+            <div class="req-field">
+              <label>Designation</label>
+              <input class="req-input" [class.drag-over]="draggingOver === 'req-designation'"
+                     [ngModel]="requester().designation" (ngModelChange)="updateRequesterField('designation', $event)"
+                     (dragover)="onDragOver($event, 'req-designation')" (dragleave)="onDragLeave()"
+                     (drop)="onDropOnRequester($event, 'designation')" placeholder="e.g. Inspector" />
+            </div>
+            <div class="req-field req-field-full">
+              <label>Agency / Circle</label>
+              <input class="req-input" [class.drag-over]="draggingOver === 'req-agency'"
+                     [ngModel]="requester().agency" (ngModelChange)="updateRequesterField('agency', $event)"
+                     (dragover)="onDragOver($event, 'req-agency')" (dragleave)="onDragLeave()"
+                     (drop)="onDropOnRequester($event, 'agency')" placeholder="e.g. FIA AHT Circle Karachi" />
+            </div>
+            <div class="req-field">
+              <label>Reference No.</label>
+              <input class="req-input" [class.drag-over]="draggingOver === 'req-ref'"
+                     [ngModel]="requester().referenceNo" (ngModelChange)="updateRequesterField('referenceNo', $event)"
+                     (dragover)="onDragOver($event, 'req-ref')" (dragleave)="onDragLeave()"
+                     (drop)="onDropOnRequester($event, 'referenceNo')" placeholder="Letter #" />
+            </div>
+            <div class="req-field">
+              <label>Reference Date</label>
+              <input class="req-input" [class.drag-over]="draggingOver === 'req-refdate'"
+                     [ngModel]="requester().referenceDate" (ngModelChange)="updateRequesterField('referenceDate', $event)"
+                     (dragover)="onDragOver($event, 'req-refdate')" (dragleave)="onDragLeave()"
+                     (drop)="onDropOnRequester($event, 'referenceDate')" placeholder="e.g. 2026-07-16" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Action Type card -->
+        <div class="dd-card">
+          <h3 class="dd-card-title"><mat-icon>gavel</mat-icon> Action Requested</h3>
+          <div class="action-chips">
+            @for (opt of actionTypeOptions; track opt.value) {
+              <button class="action-chip" [class.selected]="selectedActionTypes().has(opt.value)"
+                      (click)="toggleActionType(opt.value)">
+                @if (selectedActionTypes().has(opt.value)) { <mat-icon>check</mat-icon> }
+                {{ opt.label }}
+              </button>
+            }
+          </div>
+          @if (selectedActionTypes().has('OTHER')) {
+            <textarea class="req-input action-other-input" rows="2"
+                      [value]="otherActionDescription()"
+                      (input)="updateOtherActionDescription($any($event.target).value)"
+                      placeholder="Describe the requested action"></textarea>
           }
         </div>
-      </div>
 
-      <!-- ── Contact Numbers Table ── -->
-      <div class="dd-card">
-        <div class="id-table-header">
-          <h3 class="dd-card-title"><mat-icon>phone_iphone</mat-icon> Contact Numbers</h3>
-          <button class="add-row-btn" (click)="addRow(contactRows)">
-            <mat-icon>add</mat-icon> Add Row
-          </button>
-        </div>
+        <!-- Subjects card -->
+        <div class="dd-card">
+          <div class="id-table-header">
+            <h3 class="dd-card-title"><mat-icon>groups</mat-icon> Subjects</h3>
+            <div class="header-actions">
+              <button class="insert-tray-trigger" (click)="openInsertMenu('new-subject')"
+                      [class.active]="insertMenuFor === 'new-subject'" matTooltip="Insert from Tray">
+                <mat-icon>inventory_2</mat-icon>
+                @if (trayItems().length > 0) { <span class="tray-badge">{{ trayItems().length }}</span> }
+              </button>
+              <button class="add-row-btn" (click)="addSubject()">
+                <mat-icon>add</mat-icon> Add Subject
+              </button>
 
-        <div class="id-dropzone"
-             [class.drag-over]="draggingOver === 'contact'"
-             (dragover)="onDragOver($event, 'contact')"
-             (dragleave)="onDragLeave()"
-             (drop)="onDrop($event, contactRows)">
-
-          @if (contactRows().length === 0) {
-            <div class="id-empty">
-              <mat-icon>phone_iphone</mat-icon>
-              <p>Drop extracted values here or click <strong>Add Row</strong></p>
-            </div>
-          } @else {
-            <table class="id-table">
-              <thead><tr><th>#</th><th>Contact Number</th><th></th></tr></thead>
-              <tbody>
-                @for (row of contactRows(); track row.id; let i = $index) {
-                  <tr>
-                    <td class="row-num">{{ i + 1 }}</td>
-                    <td>
-                      <input class="id-input" [(ngModel)]="row.value"
-                             (ngModelChange)="updateRow(contactRows, row.id, $event)"
-                             placeholder="03XXXXXXXXXX" />
-                    </td>
-                    <td>
-                      <button class="del-btn" (click)="deleteRow(contactRows, row.id)" matTooltip="Remove">
-                        <mat-icon>close</mat-icon>
+              @if (insertMenuFor === 'new-subject') {
+                <div class="insert-tray-menu">
+                  <div class="itm-header">
+                    <span>Insert from Tray → New Subject</span>
+                    @if (selectedTrayCount() > 0) {
+                      <button class="itm-batch-btn" (click)="insertCheckedTrayItemsOntoSubject('new')">
+                        Insert {{ selectedTrayCount() }} checked
                       </button>
-                    </td>
-                  </tr>
+                    }
+                  </div>
+                  @if (trayItems().length === 0) {
+                    <div class="itm-empty">Tray is empty</div>
+                  } @else {
+                    <div class="itm-list">
+                      @for (item of trayItems(); track item.id) {
+                        <button class="itm-row" [class.used]="item.used" (click)="insertTrayItemOntoSubject('new', item)">
+                          <span class="itm-text">{{ item.text }}</span>
+                          <span class="itm-source">{{ item.source }}</span>
+                        </button>
+                      }
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          </div>
+
+          @if (subjects().length === 0) {
+            <div class="id-dropzone" [class.drag-over]="draggingOver === 'new-subject'"
+                 (dragover)="onDragOver($event, 'new-subject')" (dragleave)="onDragLeave()"
+                 (drop)="onDropOnSubject($event, 'new')">
+              <div class="id-empty">
+                <mat-icon>groups</mat-icon>
+                <p>Drop a name, CNIC, phone or account here to create the first subject, or click <strong>Add Subject</strong></p>
+              </div>
+            </div>
+          }
+
+          @for (subj of subjects(); track subj.id) {
+            <div class="subject-card" [class.drag-over]="draggingOver === subj.id"
+                 (dragover)="onDragOver($event, subj.id)" (dragleave)="onDragLeave()"
+                 (drop)="onDropOnSubject($event, subj.id)">
+              <div class="subject-card-header">
+                <span class="subj-index-label">Subject {{ $index + 1 }}{{ subj.name ? ' — ' + subj.name : '' }}</span>
+                <button class="insert-tray-trigger small" (click)="openInsertMenu(subj.id)"
+                        [class.active]="insertMenuFor === subj.id" matTooltip="Insert from Tray">
+                  <mat-icon>inventory_2</mat-icon>
+                </button>
+                <button class="del-btn" (click)="removeSubject(subj.id)" matTooltip="Remove subject">
+                  <mat-icon>close</mat-icon>
+                </button>
+
+                @if (insertMenuFor === subj.id) {
+                  <div class="insert-tray-menu">
+                    <div class="itm-header">
+                      <span>Insert from Tray</span>
+                      @if (selectedTrayCount() > 0) {
+                        <button class="itm-batch-btn" (click)="insertCheckedTrayItemsOntoSubject(subj.id)">
+                          Insert {{ selectedTrayCount() }} checked
+                        </button>
+                      }
+                    </div>
+                    @if (trayItems().length === 0) {
+                      <div class="itm-empty">Tray is empty</div>
+                    } @else {
+                      <div class="itm-list">
+                        @for (item of trayItems(); track item.id) {
+                          <button class="itm-row" [class.used]="item.used" (click)="insertTrayItemOntoSubject(subj.id, item)">
+                            <span class="itm-text">{{ item.text }}</span>
+                            <span class="itm-source">{{ item.source }}</span>
+                          </button>
+                        }
+                      </div>
+                    }
+                  </div>
                 }
-              </tbody>
-            </table>
+              </div>
+
+              <div class="subject-card-body">
+                <div class="subj-field">
+                  <label><mat-icon>person</mat-icon> Name</label>
+                  <input class="subj-input" [ngModel]="subj.name"
+                         (ngModelChange)="updateSubjectField(subj.id, 'name', $event)"
+                         placeholder="Full name" />
+                </div>
+
+                <div class="subj-field">
+                  <label><mat-icon>fingerprint</mat-icon> CNIC</label>
+                  <input class="subj-input" [ngModel]="subj.cnic"
+                         (ngModelChange)="updateSubjectField(subj.id, 'cnic', $event)"
+                         placeholder="XXXXX-XXXXXXX-X" />
+                </div>
+
+                <div class="subj-field">
+                  <label><mat-icon>phone_iphone</mat-icon> Contact Numbers</label>
+                  <div class="chip-row">
+                    @for (c of subj.contacts; track c) {
+                      <span class="value-chip">{{ c }} <button (click)="removeChip(subj.id, 'contacts', c)"><mat-icon>close</mat-icon></button></span>
+                    }
+                    <input class="chip-add-input" placeholder="+ add"
+                           (keyup.enter)="addChip(subj.id, 'contacts', $any($event.target).value); $any($event.target).value=''" />
+                  </div>
+                </div>
+
+                <div class="subj-field">
+                  <label><mat-icon>account_balance</mat-icon> Account Numbers</label>
+                  <div class="chip-row">
+                    @for (a of subj.accounts; track a) {
+                      <span class="value-chip">{{ a }} <button (click)="removeChip(subj.id, 'accounts', a)"><mat-icon>close</mat-icon></button></span>
+                    }
+                    <input class="chip-add-input" placeholder="+ add"
+                           (keyup.enter)="addChip(subj.id, 'accounts', $any($event.target).value); $any($event.target).value=''" />
+                  </div>
+                </div>
+              </div>
+            </div>
           }
         </div>
-      </div>
+      }
 
-      <!-- ── Account Numbers Table ── -->
-      <div class="dd-card">
-        <div class="id-table-header">
-          <h3 class="dd-card-title"><mat-icon>account_balance</mat-icon> Account Numbers</h3>
-          <button class="add-row-btn" (click)="addRow(accountRows)">
-            <mat-icon>add</mat-icon> Add Row
-          </button>
-        </div>
+      <!-- ═══════════════ CX VIEW ═══════════════ -->
+      @if (viewMode() === 'CX') {
+        <div class="dd-card">
+          <h3 class="dd-card-title"><mat-icon>support_agent</mat-icon> Route to System</h3>
+          <div class="cx-system-toggle">
+            <button class="cx-sys-btn" [class.active]="cxSystem() === 'CMS'" (click)="cxSystem.set('CMS')">CMS</button>
+            <button class="cx-sys-btn" [class.active]="cxSystem() === 'ServiceNow'" (click)="cxSystem.set('ServiceNow')">ServiceNow</button>
+          </div>
 
-        <div class="id-dropzone"
-             [class.drag-over]="draggingOver === 'account'"
-             (dragover)="onDragOver($event, 'account')"
-             (dragleave)="onDragLeave()"
-             (drop)="onDrop($event, accountRows)">
-
-          @if (accountRows().length === 0) {
-            <div class="id-empty">
-              <mat-icon>account_balance</mat-icon>
-              <p>Drop extracted values here or click <strong>Add Row</strong></p>
+          @if (cxSystem()) {
+            <div class="cx-fields">
+              <p class="cx-placeholder-note">
+                <mat-icon>info_outline</mat-icon>
+                Placeholder fields — final {{ cxSystem() }} field mapping pending
+              </p>
+              @for (f of cxPlaceholderFields[cxSystem()!]; track f.key) {
+                <div class="req-field req-field-full">
+                  <label>{{ f.label }}</label>
+                  <input class="req-input" [ngModel]="cxFields()[f.key] ?? ''"
+                         (ngModelChange)="updateCxField(f.key, $event)" />
+                </div>
+              }
             </div>
-          } @else {
-            <table class="id-table">
-              <thead><tr><th>#</th><th>Account Number</th><th></th></tr></thead>
-              <tbody>
-                @for (row of accountRows(); track row.id; let i = $index) {
-                  <tr>
-                    <td class="row-num">{{ i + 1 }}</td>
-                    <td>
-                      <input class="id-input" [(ngModel)]="row.value"
-                             (ngModelChange)="updateRow(accountRows, row.id, $event)"
-                             placeholder="PK00XXXX0000000000000000" />
-                    </td>
-                    <td>
-                      <button class="del-btn" (click)="deleteRow(accountRows, row.id)" matTooltip="Remove">
-                        <mat-icon>close</mat-icon>
-                      </button>
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
           }
         </div>
-      </div>
+      }
+
 
     </div><!-- /dd-left -->
 
@@ -340,8 +474,9 @@
                 Select text and drag into an identifier field below
               </p>
               <pre class="email-body-text"
-                   draggable="true"
-                   (dragstart)="onDragStart($event)">{{ d.emailData.emailBody }}</pre>
+                   (dragstart)="onDragStart($event)"
+                   (mouseup)="onSelectableMouseUp($event, 'Original Email')"
+                   [innerHTML]="highlightedHtml(d.emailData.emailBody)"></pre>
             </div>
           </div>
         }
@@ -375,8 +510,42 @@
               </div>
             }
 
+            <!-- Staged attachments — instant, appear before any network call.
+                 Actual upload happens when Save is clicked. -->
+            @if (pendingAttachments().length > 0) {
+              <div class="att-list pending-att-list">
+                @for (p of pendingAttachments(); track p.id) {
+                  <div class="att-item pending" [class.uploading]="p.status === 'uploading'" [class.error]="p.status === 'error'">
+                    <div class="att-icon pending-icon">
+                      @if (p.status === 'uploading') {
+                        <mat-spinner diameter="20"></mat-spinner>
+                      } @else if (p.status === 'error') {
+                        <mat-icon>error_outline</mat-icon>
+                      } @else {
+                        <mat-icon>schedule</mat-icon>
+                      }
+                    </div>
+                    <div class="att-info">
+                      <span class="att-name">{{ p.name }}</span>
+                      <span class="att-hint">
+                        {{ formatBytes(p.sizeBytes) }} ·
+                        @if (p.status === 'uploading') { Uploading… }
+                        @else if (p.status === 'error') { {{ p.errorMessage || 'Upload failed — will retry on next Save' }} }
+                        @else { Pending — uploads when you click Save }
+                      </span>
+                    </div>
+                    @if (p.status !== 'uploading') {
+                      <button class="att-remove-btn" (click)="removePendingAttachment(p.id)" matTooltip="Remove">
+                        <mat-icon>close</mat-icon>
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
+            }
+
             <!-- No attachments -->
-            @if (!attachmentsLoading() && !attachmentsError() && attachments().length === 0 && svc.attachmentsLoaded()) {
+            @if (!attachmentsLoading() && !attachmentsError() && attachments().length === 0 && pendingAttachments().length === 0 && svc.attachmentsLoaded()) {
               <div class="att-empty">
                 <mat-icon>folder_open</mat-icon>
                 <p>No attachments found</p>
@@ -463,8 +632,9 @@
                       Select text and drag it into an identifier field
                     </p>
                     <pre class="extracted-text-pre"
-                         draggable="true"
-                         (dragstart)="onDragStart($event)">{{ att.extractedText }}</pre>
+                         (dragstart)="onDragStart($event)"
+                         (mouseup)="onSelectableMouseUp($event, getFileName(att))"
+                         [innerHTML]="highlightedHtml(att.extractedText)"></pre>
                   </div>
                 }
               </div>
@@ -511,14 +681,14 @@
   </div><!-- /dd-body -->
 
   <!-- ═══ Upload Confirm Modal ═══ -->
-  @if (showUploadConfirm) {
+  @if (showUploadConfirm()) {
     <div class="modal-overlay" (click)="cancelUpload()"></div>
     <div class="modal-card">
       <div class="modal-head">
         <div class="modal-icon-wrap warn"><mat-icon>upload_file</mat-icon></div>
         <div class="modal-head-text">
           <h3>Confirm Upload</h3>
-          <p>{{ pendingFiles.length }} file(s) · {{ formatBytes(pendingTotalBytes) }}</p>
+          <p>{{ pendingFiles().length }} file(s) · {{ formatBytes(pendingTotalBytes()) }}</p>
         </div>
         <button class="modal-x" (click)="cancelUpload()"><mat-icon>close</mat-icon></button>
       </div>
@@ -530,7 +700,7 @@
         </div>
 
         <div class="pending-file-list">
-          @for (f of pendingFiles; track f.name) {
+          @for (f of pendingFiles(); track f.name) {
             <div class="pending-file">
               <mat-icon class="pf-icon">insert_drive_file</mat-icon>
               <span class="pf-name">{{ f.name }}</span>
@@ -546,9 +716,105 @@
           @if (uploading()) {
             <mat-spinner diameter="16"></mat-spinner> Uploading…
           } @else {
-            <mat-icon>cloud_upload</mat-icon> Upload {{ pendingFiles.length }} file(s)
+            <mat-icon>cloud_upload</mat-icon> Upload {{ pendingFiles().length }} file(s)
           }
         </button>
+      </div>
+    </div>
+  }
+
+  <!-- ═══ Floating "+ Add to Tray" button ═══ -->
+  @if (selectionFab(); as fab) {
+    <button class="selection-fab"
+            [style.left.px]="fab.x"
+            [style.top.px]="fab.y"
+            (click)="addSelectionToTray()">
+      <mat-icon>add</mat-icon> Add to Tray
+    </button>
+  }
+
+  <!-- ═══ Selection Tray ═══ -->
+  @if (!trayOpen()) {
+    <button class="tray-pill" (click)="toggleTray()" [class.has-items]="trayItems().length > 0">
+      <mat-icon>inventory_2</mat-icon>
+      @if (trayItems().length > 0) { <span class="tray-pill-count">{{ trayItems().length }}</span> }
+    </button>
+  }
+
+  @if (trayOpen()) {
+    <div class="tray-panel">
+      <div class="tray-header">
+        <div class="tray-header-left">
+          @if (trayItems().length > 0) {
+            <button class="tray-select-all" (click)="toggleSelectAllTray()" matTooltip="Select all">
+              <mat-icon>{{ isAllTraySelected() ? 'check_box' : 'check_box_outline_blank' }}</mat-icon>
+            </button>
+          }
+          <mat-icon class="tray-icon">inventory_2</mat-icon>
+          <span class="tray-title">Selection Tray</span>
+          <span class="tray-count">{{ trayItems().length }}</span>
+        </div>
+        <div class="tray-header-right">
+          @if (trayItems().length > 0) {
+            <button class="tray-clear-btn" (click)="clearTray()" matTooltip="Clear all">
+              <mat-icon>delete_sweep</mat-icon>
+            </button>
+          }
+          <button class="tray-collapse-btn" (click)="toggleTray()" matTooltip="Collapse">
+            <mat-icon>expand_more</mat-icon>
+          </button>
+        </div>
+      </div>
+
+      @if (selectedTrayCount() > 0) {
+        <div class="tray-batch-bar" draggable="true" (dragstart)="onTrayBatchDragStart($event)">
+          <mat-icon>drag_indicator</mat-icon>
+          <span>Drag {{ selectedTrayCount() }} checked item(s) to a field</span>
+        </div>
+      }
+
+      <div class="tray-body">
+        @if (trayItems().length === 0) {
+          <div class="tray-empty">
+            <mat-icon>text_select_start</mat-icon>
+            <p>Select text in the email or an attachment, then click <strong>+ Add to Tray</strong> to collect it here.</p>
+          </div>
+        } @else {
+          @for (item of trayItems(); track item.id) {
+            <div class="tray-item" [class.selected]="item.selected" [class.used]="item.used"
+                 draggable="true" (dragstart)="onTrayItemDragStart($event, item)">
+              <button class="ti-check" (click)="toggleTrayItemSelected(item.id)">
+                <mat-icon>{{ item.selected ? 'check_box' : 'check_box_outline_blank' }}</mat-icon>
+              </button>
+              <mat-icon class="ti-drag-handle">drag_indicator</mat-icon>
+
+              @if (editingTrayId === item.id) {
+                <input class="ti-edit-input" [(ngModel)]="editingTrayText"
+                       (keyup.enter)="saveEditTrayItem(item.id)" (click)="$event.stopPropagation()" />
+                <button class="ti-action-btn" (click)="saveEditTrayItem(item.id); $event.stopPropagation()" matTooltip="Save">
+                  <mat-icon>check</mat-icon>
+                </button>
+                <button class="ti-action-btn" (click)="cancelEditTrayItem(); $event.stopPropagation()" matTooltip="Cancel">
+                  <mat-icon>close</mat-icon>
+                </button>
+              } @else {
+                <div class="ti-content">
+                  <span class="ti-text" [matTooltip]="item.text">{{ item.text }}</span>
+                  <span class="ti-source">
+                    @if (item.used) { <mat-icon class="ti-used-icon" matTooltip="Already inserted">check_circle</mat-icon> }
+                    {{ item.source }}
+                  </span>
+                </div>
+                <button class="ti-action-btn" (click)="startEditTrayItem(item, $event)" matTooltip="Edit">
+                  <mat-icon>edit</mat-icon>
+                </button>
+                <button class="ti-action-btn danger" (click)="removeTrayItem(item.id); $event.stopPropagation()" matTooltip="Remove">
+                  <mat-icon>close</mat-icon>
+                </button>
+              }
+            </div>
+          }
+        }
       </div>
     </div>
   }

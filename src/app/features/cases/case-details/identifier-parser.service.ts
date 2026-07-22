@@ -17,6 +17,11 @@ import { Injectable } from '@angular/core';
 
 export type IdentifierType = 'cnic' | 'mobile' | 'account';
 
+// Broader classification including 'name' — used by the Subjects table to
+// auto-route a dropped/tray value into the right column (CNIC/Contact/
+// Account/Name), rather than requiring the user to pick a target manually.
+export type ClassifiedType = IdentifierType | 'name';
+
 export interface ParsedValue {
   raw: string;          // original text as selected
   normalized: string;   // cleaned/normalized value
@@ -99,6 +104,35 @@ export class IdentifierParserService {
     return result.values.length === 1 && result.validCount === 1 && result.duplicateCount === 0;
   }
 
+  /**
+   * Classify a single raw text fragment by shape — used by the Subjects
+   * table (draft case detail) to auto-route a dropped/tray value into the
+   * right column without the user manually picking a target type.
+   * Falls back to 'name' when the value doesn't match any identifier shape
+   * (a reasonable default since names are free text with no fixed format).
+   */
+  classify(raw: string): ClassifiedType {
+    const v = raw.trim();
+    if (!v) return 'name';
+
+    if (this.validate(this.normalize(v, 'cnic'), 'cnic')) return 'cnic';
+    if (this.validate(this.normalize(v, 'mobile'), 'mobile')) return 'mobile';
+    if (this.validate(this.normalize(v, 'account'), 'account')) return 'account';
+
+    // Heuristic pre-checks for near-matches before falling back to 'name' —
+    // catches cases like a CNIC missing one digit from an OCR misread,
+    // still routed as the intended type (just flagged invalid) rather than
+    // wrongly bucketed as a name.
+    const digitsOnly = v.replace(/\D/g, '');
+    if (digitsOnly.length >= 10 && digitsOnly.length <= 15 && /^\+?92|^0/.test(v.replace(/[\s-]/g, ''))) {
+      return 'mobile';
+    }
+    if (digitsOnly.length >= 11 && digitsOnly.length <= 13) return 'cnic';
+    if (/^PK\d{2}/i.test(v.replace(/\s/g, '')) || digitsOnly.length >= 10) return 'account';
+
+    return 'name';
+  }
+
   // ── Normalization (FRS FV-01, FV-02) ────────────────────────────────────────
 
   normalize(value: string, type: IdentifierType): string {
@@ -138,6 +172,52 @@ export class IdentifierParserService {
         // PK IBAN (24 chars) OR a plain 10–20 digit account number
         return /^PK\d{2}[A-Z]{4}\d{16}$/.test(normalized) || /^\d{10,20}$/.test(normalized);
     }
+  }
+
+  // ── Free-text scanning (for highlighting identifier-shaped substrings) ─────
+
+  /**
+   * Scans a block of free text (email body / OCR extracted text) for
+   * substrings that LOOK like a CNIC, phone number, or account/IBAN —
+   * returns each match with its position, raw text, and classified type.
+   * Names are deliberately not scanned here — free-text name detection via
+   * regex is too unreliable and would produce excessive false positives;
+   * only structured, shape-based identifiers are highlighted.
+   *
+   * Matches are non-overlapping — earlier patterns in the priority list
+   * "claim" their character range so a later, looser pattern can't also
+   * match inside it (e.g. a dashed CNIC won't also get flagged by the
+   * bare-digit-run account fallback).
+   */
+  findCandidates(text: string): { start: number; end: number; raw: string; type: IdentifierType }[] {
+    if (!text) return [];
+
+    const patterns: { type: IdentifierType; regex: RegExp }[] = [
+      { type: 'cnic',    regex: /\b\d{5}-\d{7}-\d\b/g },                              // dashed CNIC — strongest signal
+      { type: 'account', regex: /\bPK\d{2}[A-Z]{4}\d{16}\b/gi },                       // IBAN
+      { type: 'mobile',  regex: /(?:\+92[-\s]?|0)3\d{2}[-\s]?\d{7}\b/g },              // 03XXXXXXXXX / +92-3XX-XXXXXXX
+      { type: 'cnic',    regex: /\b\d{13}\b/g },                                       // bare 13-digit — CNIC-shaped
+      { type: 'account', regex: /\b\d{10,20}\b/g },                                    // bare long digit run — account-shaped
+    ];
+
+    const claimed: { start: number; end: number }[] = [];
+    const results: { start: number; end: number; raw: string; type: IdentifierType }[] = [];
+
+    for (const { type, regex } of patterns) {
+      let m: RegExpExecArray | null;
+      regex.lastIndex = 0;
+      while ((m = regex.exec(text)) !== null) {
+        const start = m.index;
+        const end = start + m[0].length;
+        const overlaps = claimed.some(c => start < c.end && end > c.start);
+        if (!overlaps) {
+          claimed.push({ start, end });
+          results.push({ start, end, raw: m[0], type });
+        }
+      }
+    }
+
+    return results.sort((a, b) => a.start - b.start);
   }
 
   private invalidReason(type: IdentifierType): string {

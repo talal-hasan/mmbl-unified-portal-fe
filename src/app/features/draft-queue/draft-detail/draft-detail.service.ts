@@ -1,6 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { catchError, of } from 'rxjs';
+import { catchError, finalize, of } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 
 // ── API response shape ─────────────────────────────────────────────────────
@@ -16,6 +16,15 @@ export interface DraftDetailData {
   priority: string;
   tags: string[];
   assignedTo: string | null;
+  // ── Department routing (PENDING backend — see note below) ─────────────────
+  // Per design discussion: `initiatorDepartment` decides which form this page
+  // renders — 'LEA' (full in-system lifecycle) or 'CX' (sync to CMS/ServiceNow
+  // only). `currentDepartment` governs list-level visibility elsewhere in the
+  // app, not used on this page. Backend derives these from the case record;
+  // not yet present in the live API response, so both are optional here.
+  // Until backend ships this, the component falls back to the LEA view.
+  initiatorDepartment?: 'LEA' | 'CX' | string | null;
+  currentDepartment?: string | null;
   emailData: {
     subject: string;
     sender: string;
@@ -27,11 +36,52 @@ export interface DraftDetailData {
     requester: string | null;
     createdAt: string;
     updatedAt: string;
-    cnic: string[];
-    contact: string[];
-    name: string[];
-    accountNumber: string[];
+    // The real, well-shaped source of subject data — use this, not the
+    // legacy fields below.
+    customerInfoData?: UpdateCustomerInfo[];
+    // ── DEPRECATED — do not use for seeding Subjects ──────────────────────
+    // Backend still sends these, but their shape is unreliable: each entry
+    // can come back as an object like {"0": "value"} rather than a plain
+    // string, which is exactly what caused subjects to render as literal
+    // "[object Object]" text. customerInfoData above is the correct,
+    // clean source of the same data.
+    cnic?: unknown[];
+    contact?: unknown[];
+    name?: unknown[];
+    accountNumber?: unknown[];
   };
+}
+
+// ── LEA case confirmation — PROPOSED payload (not yet a live endpoint) ─────
+// This is the contract being proposed to backend for confirming an LEA
+// draft as a new case. Backend implementation pending — see confirmAsNew()
+// in draft-detail.ts for where this gets sent once the endpoint exists.
+export interface LeaRequester {
+  name: string;
+  designation: string;
+  agency: string;
+  referenceNo: string;
+  referenceDate: string; // ISO date, e.g. "2026-07-16"
+}
+
+export interface LeaAction {
+  type: string;              // one of LEA_ACTION_TYPES, or 'OTHER'
+  otherDescription?: string; // required when type === 'OTHER'
+}
+
+export interface LeaSubject {
+  name: string;
+  cnic: string;
+  contacts: string[];
+  accounts: string[];
+}
+
+export interface LeaConfirmPayload {
+  caseNo: string;
+  caseType: 'LEA';
+  requester: LeaRequester;
+  actions: LeaAction[];
+  subjects: LeaSubject[];
 }
 
 // ── Attachments API ───────────────────────────────────────────────────────
@@ -57,6 +107,52 @@ export interface AttachmentsResponse {
     caseId: number;
     attachmentCount: number;
     attachments: AttachmentItem[];
+  };
+}
+
+// ── Case Update API — real endpoint ─────────────────────────────────────────
+// POST /mmbl/api/v1/case-management/cases/update/{caseNo}
+export interface UpdateCustomerInfo {
+  cnicNumber: string;
+  name: string;
+  contactNumber: string;
+  accountNumber: string;
+}
+
+export interface UpdateCaseAttachment {
+  attachmentId?: number;
+  graphAttachmentId?: string;
+  fileName?: string;
+  contentType?: string;
+  sizeBytes?: number;
+  downloadUrl?: string;
+  extractedText?: string;
+  bytes?: string;
+}
+
+export interface UpdateCasePayload {
+  priority: string;
+  tags: { id: number; name: string }[];
+  caseData: {
+    action: string;       // comma-separated selected action values
+    requester: string;
+    customerInfoData: UpdateCustomerInfo[];
+    attachments: UpdateCaseAttachment[];
+  };
+}
+
+export interface UpdateCaseResponse {
+  status: number;
+  message: string;
+  data?: {
+    priority: string;
+    tags: { id: number; name: string }[];
+    caseData: {
+      action: string;
+      requester: string;
+      customerInfoData: UpdateCustomerInfo[];
+      attachments: UpdateCaseAttachment[];
+    };
   };
 }
 
@@ -149,9 +245,53 @@ export class DraftDetailService {
       .pipe(
         catchError(err => {
           this.uploadError.set(err.error?.message ?? err.message ?? 'Upload failed');
-          this.uploading.set(false);
           return of(null);
-        })
+        }),
+        finalize(() => this.uploading.set(false))
+      );
+  }
+
+  // ── Save case (real endpoint) ─────────────────────────────────────────────
+  readonly saving     = signal(false);
+  readonly saveError  = signal<string | null>(null);
+
+  updateCase(caseNo: string, payload: UpdateCasePayload) {
+    this.saving.set(true);
+    this.saveError.set(null);
+
+    return this.http
+      .post<UpdateCaseResponse>(`${this.base}/case-management/cases/update/${caseNo}`, payload)
+      .pipe(
+        catchError(err => {
+          this.saveError.set(err.error?.message ?? err.message ?? 'Save failed');
+          return of(null);
+        }),
+        finalize(() => this.saving.set(false))
+      );
+  }
+
+  // ── Confirm case status (real endpoint) ─────────────────────────────────────
+  // POST /mmbl/api/v1/case-management/case/status
+  // Note the field name is lowercase "caseno" (not "caseNo") — matches the
+  // API contract exactly, not our usual camelCase convention.
+  readonly confirming     = signal(false);
+  readonly confirmError   = signal<string | null>(null);
+
+  confirmCaseStatus(caseNo: string, status: string) {
+    this.confirming.set(true);
+    this.confirmError.set(null);
+
+    return this.http
+      .post<{ status: number; message: string }>(
+        `${this.base}/case-management/case/status`,
+        { caseno: caseNo, status }
+      )
+      .pipe(
+        catchError(err => {
+          this.confirmError.set(err.error?.message ?? err.message ?? 'Failed to confirm case');
+          return of(null);
+        }),
+        finalize(() => this.confirming.set(false))
       );
   }
 
