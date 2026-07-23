@@ -2,6 +2,7 @@
 
 // ── Tokens ────────────────────────────────────────────────────────────────────
 $grad: linear-gradient(120deg, #E11D48 0%, #7C3AED 52%, #2563EB 100%);
+$grad-active-tab: linear-gradient(120deg, #E11D48 0%, #BE123C 55%, #9F1239 100%);
 $white:    #ffffff;
 $gray-50:  #F9FAFB;
 $gray-100: #F3F4F6;
@@ -143,12 +144,12 @@ $red:      #E11D48;
     .chip-icon { color: $gray-900; }
   }
 
-  // ── Active: vibrant Angular-style gradient ──
+  // ── Active: red-oriented gradient ──
   &.active {
-    background: $grad;
+    background: $grad-active-tab;
     color: $white;
     border-color: transparent;
-    box-shadow: 0 4px 14px rgba(124, 58, 237, 0.35);
+    box-shadow: 0 4px 14px rgba(225, 29, 72, 0.35);
 
     .chip-icon { color: $white; }
     .chip-badge { background: rgba(255,255,255,0.25); color: $white; }

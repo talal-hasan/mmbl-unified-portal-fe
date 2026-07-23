@@ -4,24 +4,18 @@ import { environment } from '../../../environments/environment';
 import { debounceTime, distinctUntilChanged, switchMap, catchError } from 'rxjs/operators';
 import { Subject, of } from 'rxjs';
 
-// ── API shapes ────────────────────────────────────────────────────────────────
-// Mirrors DraftCaseApi from draft-queue.service.ts — same list/search endpoint,
-// same response envelope, only the `status` query param differs (CONFIRMED
-// instead of draft). Fields here are a starting point based on the draft
-// case shape; confirm against the real confirmed-case response and extend
-// as needed (e.g. assignedTo, currentDepartment) once available.
+// ── API shapes — verified against MMBL_Swagger.txt (getCases/searchCases) ──
 export interface ConfirmedCaseApi {
   id: string;
-  caseNo?: string;
   subject: string;
   senderName: string;
   senderEmail: string;
   receivedAt: string;
-  priority?: string;
-  caseStatus?: string;
-  assignedTo?: string | null;
-  currentDepartment?: string | null;
+  similarity: boolean;
+  emailBody: string;
   attachments: boolean;
+  toEmailAddress?: string[];
+  attachmentPaths?: string[];
 }
 
 export interface ConfirmedCaseListResponse {
@@ -40,6 +34,7 @@ export interface ConfirmedCaseParams {
   pageSize: number;
   sort: string;
   sortOrder: 'asc' | 'desc';
+  initiatorDepartment?: string;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -65,7 +60,7 @@ export class ConfirmedCasesService {
     return {
       total:           all.length,
       withAttachments: all.filter(c => c.attachments).length,
-      unassigned:      all.filter(c => !c.assignedTo).length,
+      similar:         all.filter(c => c.similarity).length,
     };
   });
 
@@ -73,6 +68,19 @@ export class ConfirmedCasesService {
   private searchSubject = new Subject<string>();
   readonly searchQuery  = signal('');
   readonly isSearchMode = computed(() => this.searchQuery().trim().length > 0);
+
+  private buildParams(extra: { q?: string } = {}): HttpParams {
+    const p = this.params();
+    let params = new HttpParams()
+      .set('status',    'CONFIRMED')
+      .set('start',     p.start)
+      .set('pageSize',  p.pageSize)
+      .set('sort',      p.sort)
+      .set('sortOrder', p.sortOrder);
+    if (p.initiatorDepartment) params = params.set('initiatorDepartment', p.initiatorDepartment);
+    if (extra.q) params = params.set('q', extra.q);
+    return params;
+  }
 
   constructor() {
     this.searchSubject.pipe(
@@ -85,14 +93,7 @@ export class ConfirmedCasesService {
         }
         this.loading.set(true);
         this.error.set(null);
-        const p = this.params();
-        const params = new HttpParams()
-          .set('q', q)
-          .set('status', 'CONFIRMED')
-          .set('start',     p.start)
-          .set('pageSize',  p.pageSize)
-          .set('sort',      p.sort)
-          .set('sortOrder', p.sortOrder);
+        const params = this.buildParams({ q });
         return this.http
           .get<ConfirmedCaseListResponse>(`${this.base}/case-management/cases/search`, { params })
           .pipe(catchError(err => {
@@ -114,13 +115,7 @@ export class ConfirmedCasesService {
   load(): void {
     this.loading.set(true);
     this.error.set(null);
-    const p = this.params();
-    const params = new HttpParams()
-      .set('status',    'CONFIRMED')
-      .set('start',     p.start)
-      .set('pageSize',  p.pageSize)
-      .set('sort',      p.sort)
-      .set('sortOrder', p.sortOrder);
+    const params = this.buildParams();
 
     this.http
       .get<ConfirmedCaseListResponse>(`${this.base}/case-management/cases`, { params })
@@ -158,6 +153,11 @@ export class ConfirmedCasesService {
 
   setPageSize(pageSize: number): void {
     this.params.update(p => ({ ...p, pageSize, start: 0 }));
+    this.isSearchMode() ? this.searchSubject.next(this.searchQuery()) : this.load();
+  }
+
+  setDepartmentFilter(dept: string | undefined): void {
+    this.params.update(p => ({ ...p, initiatorDepartment: dept, start: 0 }));
     this.isSearchMode() ? this.searchSubject.next(this.searchQuery()) : this.load();
   }
 

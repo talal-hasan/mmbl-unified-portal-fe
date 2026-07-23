@@ -1,12 +1,17 @@
 .layout-container {
-  min-height: 100vh;
+  height: 100vh;
   display: flex;
   flex-direction: column;
   background: #F5F5F5;
+  overflow: hidden;
 }
 
 .main-content {
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
   padding: 0; // Each page owns its own padding for full bleed control
 }
 

@@ -1,4 +1,5 @@
-import { Component, OnInit, ViewChild, ElementRef, AfterViewInit, OnDestroy } from '@angular/core';
+import { Component, OnInit, ViewChild, ElementRef, AfterViewInit, OnDestroy, effect, signal } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { MatTableModule, MatTableDataSource } from '@angular/material/table';
 import { MatSortModule, MatSort } from '@angular/material/sort';
@@ -9,7 +10,6 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatMenuModule } from '@angular/material/menu';
-import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatSelectModule } from '@angular/material/select';
 import { MatDatepickerModule } from '@angular/material/datepicker';
@@ -18,8 +18,8 @@ import { SelectionModel } from '@angular/cdk/collections';
 import { CdkDragDrop, DragDropModule, moveItemInArray, transferArrayItem } from '@angular/cdk/drag-drop';
 import { FormsModule } from '@angular/forms';
 import { Chart, registerables } from 'chart.js';
-import { CaseDetails } from './case-details/case-details';
 import { WorkOrder } from './cases.models';
+import { CasesService } from './cases.service';
 
 Chart.register(...registerables);
 
@@ -44,14 +44,12 @@ export interface CaseStats {
     MatButtonModule,
     MatChipsModule,
     MatMenuModule,
-    MatDialogModule,
     MatTooltipModule,
     MatSelectModule,
     MatDatepickerModule,
     MatNativeDateModule,
     FormsModule,
     DragDropModule,
-    CaseDetails
   ],
   templateUrl: './cases.component.html',
   styleUrl: './cases.component.scss'
@@ -75,7 +73,7 @@ export class CasesComponent implements OnInit, AfterViewInit, OnDestroy {
 
   dataSource: MatTableDataSource<WorkOrder>;
   selection = new SelectionModel<WorkOrder>(true, []);
-  
+
   // View mode
   viewMode: 'list' | 'grid' | 'kanban' = 'list';
 
@@ -106,654 +104,29 @@ export class CasesComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private chart?: Chart;
 
-  workOrders: WorkOrder[] = [
-    {
-      id: '1',
-      wo: '2602-839',
-      title: 'Request for Transactional Record Against IBFT Ref#543891',
-      description: 'Customer requesting detailed transaction history for IBFT reference number 543891',
-      assignedTo: {
-        name: 'Abdullah Kamran',
-        avatar: 'https://i.pravatar.cc/150?img=1',
-        initials: 'AK',
-        color: '#FF6B9D'
-      },
-      startDate: '12 Feb, 26',
-      dueDate: 'Tomorrow',
-      category: 'Preventative',
-      priority: 'High',
-      status: 'Working',
-      location: 'Islamabad',
-      asset: 'Assembly - TRA...',
-      tags: ['transaction', 'ibft', 'urgent']
-    },
-    {
-      id: '2',
-      wo: '2602-114',
-      title: 'HVAC Routine Service',
-      description: 'Regular maintenance check for HVAC system',
-      assignedTo: {
-        name: 'Dilawar Khan',
-        avatar: 'https://i.pravatar.cc/150?img=2',
-        initials: 'DK',
-        color: '#FFB800'
-      },
-      startDate: '9 Feb, 26',
-      dueDate: 'Today',
-      category: 'Preventative',
-      priority: 'Medium',
-      status: 'Assigned',
-      location: 'Lahore',
-      asset: 'Fan Assembly - TRA...',
-      tags: ['hvac', 'maintenance']
-    },
-    {
-      id: '3',
-      wo: '2506-111',
-      title: 'Activity Report Against Fraudulent Report Ref#66535',
-      description: 'Investigation and reporting on fraudulent activity reference 66535',
-      assignedTo: {
-        name: 'Noman Ahmed',
-        avatar: 'https://i.pravatar.cc/150?img=3',
-        initials: 'NA',
-        color: '#10B981'
-      },
-      startDate: '11 Feb, 26',
-      dueDate: 'Tomorrow',
-      category: 'Fraud Mitigation',
-      priority: 'High',
-      status: 'Working',
-      location: 'Area 55',
-      asset: 'Fan Assembly - TRA...',
-      tags: ['fraud', 'investigation', 'urgent']
-    },
-    {
-      id: '4',
-      wo: '2506-003',
-      title: 'Data Center Magnetic Tape Replacement',
-      description: 'Replace old magnetic tapes in the data center with new storage media',
-      assignedTo: {
-        name: 'Momina Afzal',
-        avatar: 'https://i.pravatar.cc/150?img=4',
-        initials: 'MA',
-        color: '#8B5CF6'
-      },
-      startDate: '13 Feb, 26',
-      dueDate: '22 Feb, 26',
-      category: 'Preventative',
-      priority: 'Medium',
-      status: 'Completed',
-      location: 'Karachi',
-      asset: 'Fan Assembly - TRA...',
-      tags: ['data-center', 'replacement']
-    },
-    {
-      id: '5',
-      wo: '2506-015',
-      title: 'Incorrect Balance Statement Ref#14423',
-      description: 'Customer reporting incorrect balance in statement reference 14423',
-      assignedTo: {
-        name: 'Basit Khurram',
-        avatar: 'https://i.pravatar.cc/150?img=5',
-        initials: 'BK',
-        color: '#FF6B9D'
-      },
-      startDate: '01 Feb, 26',
-      dueDate: '13 Feb, 26',
-      category: 'Customer Care',
-      priority: 'High',
-      status: 'Breached',
-      location: 'Lahore',
-      asset: 'Fan Assembly - TRA...',
-      tags: ['balance', 'statement', 'customer-care']
-    },
-    {
-      id: '6',
-      wo: '2506-054',
-      title: 'HVAC Routine Service',
-      description: 'Scheduled HVAC maintenance service',
-      assignedTo: {
-        name: 'Uzair Amjad',
-        avatar: 'https://i.pravatar.cc/150?img=6',
-        initials: 'UA',
-        color: '#EC4899'
-      },
-      startDate: '12 Mar, 26',
-      dueDate: '23 Mar, 26',
-      category: 'Preventative',
-      priority: 'Low',
-      status: 'Assigned',
-      location: 'Islamabad',
-      asset: 'Fan Assembly - TRA...',
-      tags: ['hvac', 'routine']
-    },
-    {
-      id: '7',
-      wo: '8391',
-      title: 'HVAC Routine Service 2',
-      description: 'Secondary HVAC service check',
-      assignedTo: {
-        name: 'Albert Flores',
-        avatar: 'https://i.pravatar.cc/150?img=7',
-        initials: 'AF',
-        color: '#3B82F6'
-      },
-      startDate: '14 Mar, 25',
-      dueDate: '24 Apr, 25',
-      category: 'Meter Reading',
-      priority: 'Low',
-      status: 'Completed',
-      location: 'Suite C',
-      asset: 'Fan Assembly - TRA...',
-      tags: ['hvac', 'meter']
-    },
-    {
-      id: '8',
-      wo: '8391',
-      title: 'HVAC Preventive Care',
-      description: 'Preventive maintenance for HVAC systems',
-      assignedTo: {
-        name: 'Guy Hawkins',
-        avatar: 'https://i.pravatar.cc/150?img=8',
-        initials: 'GH',
-        color: '#F97316'
-      },
-      startDate: '15 Mar, 25',
-      dueDate: '26 Apr, 25',
-      category: 'Preventative',
-      priority: 'Medium',
-      status: 'Working',
-      location: 'Suite B',
-      asset: 'Fan Assembly - TRA...',
-      tags: ['preventive', 'maintenance']
-    },
-    {
-      id: '9',
-      wo: '2602-839',
-      title: 'Request for Transactional Record Against IBFT Ref#543891',
-      description: 'Customer requesting detailed transaction history for IBFT reference number 543891',
-      assignedTo: {
-        name: 'Abdullah Kamran',
-        avatar: 'https://i.pravatar.cc/150?img=1',
-        initials: 'AK',
-        color: '#FF6B9D'
-      },
-      startDate: '12 Feb, 26',
-      dueDate: 'Tomorrow',
-      category: 'Preventative',
-      priority: 'High',
-      status: 'Working',
-      location: 'Islamabad',
-      asset: 'Assembly - TRA...',
-      tags: ['transaction', 'ibft', 'urgent']
-    },
-    {
-      id: '10',
-      wo: '2602-114',
-      title: 'HVAC Routine Service',
-      description: 'Regular maintenance check for HVAC system',
-      assignedTo: {
-        name: 'Dilawar Khan',
-        avatar: 'https://i.pravatar.cc/150?img=2',
-        initials: 'DK',
-        color: '#FFB800'
-      },
-      startDate: '9 Feb, 26',
-      dueDate: 'Today',
-      category: 'Preventative',
-      priority: 'Medium',
-      status: 'Assigned',
-      location: 'Lahore',
-      asset: 'Fan Assembly - TRA...',
-      tags: ['hvac', 'maintenance']
-    },
-    {
-      id: '11',
-      wo: '2506-111',
-      title: 'Activity Report Against Fraudulent Report Ref#66535',
-      description: 'Investigation and reporting on fraudulent activity reference 66535',
-      assignedTo: {
-        name: 'Noman Ahmed',
-        avatar: 'https://i.pravatar.cc/150?img=3',
-        initials: 'NA',
-        color: '#10B981'
-      },
-      startDate: '11 Feb, 26',
-      dueDate: 'Tomorrow',
-      category: 'Fraud Mitigation',
-      priority: 'High',
-      status: 'Working',
-      location: 'Area 55',
-      asset: 'Fan Assembly - TRA...',
-      tags: ['fraud', 'investigation', 'urgent']
-    },
-    {
-      id: '12',
-      wo: '2506-003',
-      title: 'Data Center Magnetic Tape Replacement',
-      description: 'Replace old magnetic tapes in the data center with new storage media',
-      assignedTo: {
-        name: 'Momina Afzal',
-        avatar: 'https://i.pravatar.cc/150?img=4',
-        initials: 'MA',
-        color: '#8B5CF6'
-      },
-      startDate: '13 Feb, 26',
-      dueDate: '22 Feb, 26',
-      category: 'Preventative',
-      priority: 'Medium',
-      status: 'Completed',
-      location: 'Karachi',
-      asset: 'Fan Assembly - TRA...',
-      tags: ['data-center', 'replacement']
-    },
-    {
-      id: '13',
-      wo: '2506-015',
-      title: 'Incorrect Balance Statement Ref#14423',
-      description: 'Customer reporting incorrect balance in statement reference 14423',
-      assignedTo: {
-        name: 'Basit Khurram',
-        avatar: 'https://i.pravatar.cc/150?img=5',
-        initials: 'BK',
-        color: '#FF6B9D'
-      },
-      startDate: '01 Feb, 26',
-      dueDate: '13 Feb, 26',
-      category: 'Customer Care',
-      priority: 'High',
-      status: 'Breached',
-      location: 'Lahore',
-      asset: 'Fan Assembly - TRA...',
-      tags: ['balance', 'statement', 'customer-care']
-    },
-    {
-      id: '14',
-      wo: '2506-054',
-      title: 'HVAC Routine Service',
-      description: 'Scheduled HVAC maintenance service',
-      assignedTo: {
-        name: 'Uzair Amjad',
-        avatar: 'https://i.pravatar.cc/150?img=6',
-        initials: 'UA',
-        color: '#EC4899'
-      },
-      startDate: '12 Mar, 26',
-      dueDate: '23 Mar, 26',
-      category: 'Preventative',
-      priority: 'Low',
-      status: 'Assigned',
-      location: 'Islamabad',
-      asset: 'Fan Assembly - TRA...',
-      tags: ['hvac', 'routine']
-    },
-    {
-      id: '15',
-      wo: '8391',
-      title: 'HVAC Routine Service 2',
-      description: 'Secondary HVAC service check',
-      assignedTo: {
-        name: 'Albert Flores',
-        avatar: 'https://i.pravatar.cc/150?img=7',
-        initials: 'AF',
-        color: '#3B82F6'
-      },
-      startDate: '14 Mar, 25',
-      dueDate: '24 Apr, 25',
-      category: 'Meter Reading',
-      priority: 'Low',
-      status: 'Completed',
-      location: 'Suite C',
-      asset: 'Fan Assembly - TRA...',
-      tags: ['hvac', 'meter']
-    },
-    {
-      id: '16',
-      wo: '8391',
-      title: 'HVAC Preventive Care',
-      description: 'Preventive maintenance for HVAC systems',
-      assignedTo: {
-        name: 'Guy Hawkins',
-        avatar: 'https://i.pravatar.cc/150?img=8',
-        initials: 'GH',
-        color: '#F97316'
-      },
-      startDate: '15 Mar, 25',
-      dueDate: '26 Apr, 25',
-      category: 'Preventative',
-      priority: 'Medium',
-      status: 'Working',
-      location: 'Suite B',
-      asset: 'Fan Assembly - TRA...',
-      tags: ['preventive', 'maintenance']
-    },
-    {
-      id: '17',
-      wo: '2602-839',
-      title: 'Request for Transactional Record Against IBFT Ref#543891',
-      description: 'Customer requesting detailed transaction history for IBFT reference number 543891',
-      assignedTo: {
-        name: 'Abdullah Kamran',
-        avatar: 'https://i.pravatar.cc/150?img=1',
-        initials: 'AK',
-        color: '#FF6B9D'
-      },
-      startDate: '12 Feb, 26',
-      dueDate: 'Tomorrow',
-      category: 'Preventative',
-      priority: 'High',
-      status: 'Working',
-      location: 'Islamabad',
-      asset: 'Assembly - TRA...',
-      tags: ['transaction', 'ibft', 'urgent']
-    },
-    {
-      id: '18',
-      wo: '2602-114',
-      title: 'HVAC Routine Service',
-      description: 'Regular maintenance check for HVAC system',
-      assignedTo: {
-        name: 'Dilawar Khan',
-        avatar: 'https://i.pravatar.cc/150?img=2',
-        initials: 'DK',
-        color: '#FFB800'
-      },
-      startDate: '9 Feb, 26',
-      dueDate: 'Today',
-      category: 'Preventative',
-      priority: 'Medium',
-      status: 'Assigned',
-      location: 'Lahore',
-      asset: 'Fan Assembly - TRA...',
-      tags: ['hvac', 'maintenance']
-    },
-    {
-      id: '19',
-      wo: '2506-111',
-      title: 'Activity Report Against Fraudulent Report Ref#66535',
-      description: 'Investigation and reporting on fraudulent activity reference 66535',
-      assignedTo: {
-        name: 'Noman Ahmed',
-        avatar: 'https://i.pravatar.cc/150?img=3',
-        initials: 'NA',
-        color: '#10B981'
-      },
-      startDate: '11 Feb, 26',
-      dueDate: 'Tomorrow',
-      category: 'Fraud Mitigation',
-      priority: 'High',
-      status: 'Working',
-      location: 'Area 55',
-      asset: 'Fan Assembly - TRA...',
-      tags: ['fraud', 'investigation', 'urgent']
-    },
-    {
-      id: '20',
-      wo: '2506-003',
-      title: 'Data Center Magnetic Tape Replacement',
-      description: 'Replace old magnetic tapes in the data center with new storage media',
-      assignedTo: {
-        name: 'Momina Afzal',
-        avatar: 'https://i.pravatar.cc/150?img=4',
-        initials: 'MA',
-        color: '#8B5CF6'
-      },
-      startDate: '13 Feb, 26',
-      dueDate: '22 Feb, 26',
-      category: 'Preventative',
-      priority: 'Medium',
-      status: 'Completed',
-      location: 'Karachi',
-      asset: 'Fan Assembly - TRA...',
-      tags: ['data-center', 'replacement']
-    },
-    {
-      id: '21',
-      wo: '2506-015',
-      title: 'Incorrect Balance Statement Ref#14423',
-      description: 'Customer reporting incorrect balance in statement reference 14423',
-      assignedTo: {
-        name: 'Basit Khurram',
-        avatar: 'https://i.pravatar.cc/150?img=5',
-        initials: 'BK',
-        color: '#FF6B9D'
-      },
-      startDate: '01 Feb, 26',
-      dueDate: '13 Feb, 26',
-      category: 'Customer Care',
-      priority: 'High',
-      status: 'Breached',
-      location: 'Lahore',
-      asset: 'Fan Assembly - TRA...',
-      tags: ['balance', 'statement', 'customer-care']
-    },
-    {
-      id: '22',
-      wo: '2506-054',
-      title: 'HVAC Routine Service',
-      description: 'Scheduled HVAC maintenance service',
-      assignedTo: {
-        name: 'Uzair Amjad',
-        avatar: 'https://i.pravatar.cc/150?img=6',
-        initials: 'UA',
-        color: '#EC4899'
-      },
-      startDate: '12 Mar, 26',
-      dueDate: '23 Mar, 26',
-      category: 'Preventative',
-      priority: 'Low',
-      status: 'Assigned',
-      location: 'Islamabad',
-      asset: 'Fan Assembly - TRA...',
-      tags: ['hvac', 'routine']
-    },
-    {
-      id: '23',
-      wo: '8391',
-      title: 'HVAC Routine Service 2',
-      description: 'Secondary HVAC service check',
-      assignedTo: {
-        name: 'Albert Flores',
-        avatar: 'https://i.pravatar.cc/150?img=7',
-        initials: 'AF',
-        color: '#3B82F6'
-      },
-      startDate: '14 Mar, 25',
-      dueDate: '24 Apr, 25',
-      category: 'Meter Reading',
-      priority: 'Low',
-      status: 'Completed',
-      location: 'Suite C',
-      asset: 'Fan Assembly - TRA...',
-      tags: ['hvac', 'meter']
-    },
-    {
-      id: '24',
-      wo: '8391',
-      title: 'HVAC Preventive Care',
-      description: 'Preventive maintenance for HVAC systems',
-      assignedTo: {
-        name: 'Guy Hawkins',
-        avatar: 'https://i.pravatar.cc/150?img=8',
-        initials: 'GH',
-        color: '#F97316'
-      },
-      startDate: '15 Mar, 25',
-      dueDate: '26 Apr, 25',
-      category: 'Preventative',
-      priority: 'Medium',
-      status: 'Working',
-      location: 'Suite B',
-      asset: 'Fan Assembly - TRA...',
-      tags: ['preventive', 'maintenance']
-    },
-    {
-      id: '25',
-      wo: '2602-839',
-      title: 'Request for Transactional Record Against IBFT Ref#543891',
-      description: 'Customer requesting detailed transaction history for IBFT reference number 543891',
-      assignedTo: {
-        name: 'Abdullah Kamran',
-        avatar: 'https://i.pravatar.cc/150?img=1',
-        initials: 'AK',
-        color: '#FF6B9D'
-      },
-      startDate: '12 Feb, 26',
-      dueDate: 'Tomorrow',
-      category: 'Preventative',
-      priority: 'High',
-      status: 'Working',
-      location: 'Islamabad',
-      asset: 'Assembly - TRA...',
-      tags: ['transaction', 'ibft', 'urgent']
-    },
-    {
-      id: '26',
-      wo: '2602-114',
-      title: 'HVAC Routine Service',
-      description: 'Regular maintenance check for HVAC system',
-      assignedTo: {
-        name: 'Dilawar Khan',
-        avatar: 'https://i.pravatar.cc/150?img=2',
-        initials: 'DK',
-        color: '#FFB800'
-      },
-      startDate: '9 Feb, 26',
-      dueDate: 'Today',
-      category: 'Preventative',
-      priority: 'Medium',
-      status: 'Assigned',
-      location: 'Lahore',
-      asset: 'Fan Assembly - TRA...',
-      tags: ['hvac', 'maintenance']
-    },
-    {
-      id: '27',
-      wo: '2506-111',
-      title: 'Activity Report Against Fraudulent Report Ref#66535',
-      description: 'Investigation and reporting on fraudulent activity reference 66535',
-      assignedTo: {
-        name: 'Noman Ahmed',
-        avatar: 'https://i.pravatar.cc/150?img=3',
-        initials: 'NA',
-        color: '#10B981'
-      },
-      startDate: '11 Feb, 26',
-      dueDate: 'Tomorrow',
-      category: 'Fraud Mitigation',
-      priority: 'High',
-      status: 'Working',
-      location: 'Area 55',
-      asset: 'Fan Assembly - TRA...',
-      tags: ['fraud', 'investigation', 'urgent']
-    },
-    {
-      id: '28',
-      wo: '2506-003',
-      title: 'Data Center Magnetic Tape Replacement',
-      description: 'Replace old magnetic tapes in the data center with new storage media',
-      assignedTo: {
-        name: 'Momina Afzal',
-        avatar: 'https://i.pravatar.cc/150?img=4',
-        initials: 'MA',
-        color: '#8B5CF6'
-      },
-      startDate: '13 Feb, 26',
-      dueDate: '22 Feb, 26',
-      category: 'Preventative',
-      priority: 'Medium',
-      status: 'Completed',
-      location: 'Karachi',
-      asset: 'Fan Assembly - TRA...',
-      tags: ['data-center', 'replacement']
-    },
-    {
-      id: '29',
-      wo: '2506-015',
-      title: 'Incorrect Balance Statement Ref#14423',
-      description: 'Customer reporting incorrect balance in statement reference 14423',
-      assignedTo: {
-        name: 'Basit Khurram',
-        avatar: 'https://i.pravatar.cc/150?img=5',
-        initials: 'BK',
-        color: '#FF6B9D'
-      },
-      startDate: '01 Feb, 26',
-      dueDate: '13 Feb, 26',
-      category: 'Customer Care',
-      priority: 'High',
-      status: 'Breached',
-      location: 'Lahore',
-      asset: 'Fan Assembly - TRA...',
-      tags: ['balance', 'statement', 'customer-care']
-    },
-    {
-      id: '30',
-      wo: '2506-054',
-      title: 'HVAC Routine Service',
-      description: 'Scheduled HVAC maintenance service',
-      assignedTo: {
-        name: 'Uzair Amjad',
-        avatar: 'https://i.pravatar.cc/150?img=6',
-        initials: 'UA',
-        color: '#EC4899'
-      },
-      startDate: '12 Mar, 26',
-      dueDate: '23 Mar, 26',
-      category: 'Preventative',
-      priority: 'Low',
-      status: 'Assigned',
-      location: 'Islamabad',
-      asset: 'Fan Assembly - TRA...',
-      tags: ['hvac', 'routine']
-    },
-    {
-      id: '31',
-      wo: '8391',
-      title: 'HVAC Routine Service 2',
-      description: 'Secondary HVAC service check',
-      assignedTo: {
-        name: 'Albert Flores',
-        avatar: 'https://i.pravatar.cc/150?img=7',
-        initials: 'AF',
-        color: '#3B82F6'
-      },
-      startDate: '14 Mar, 25',
-      dueDate: '24 Apr, 25',
-      category: 'Meter Reading',
-      priority: 'Low',
-      status: 'Completed',
-      location: 'Suite C',
-      asset: 'Fan Assembly - TRA...',
-      tags: ['hvac', 'meter']
-    },
-    {
-      id: '32',
-      wo: '8391',
-      title: 'HVAC Preventive Care',
-      description: 'Preventive maintenance for HVAC systems',
-      assignedTo: {
-        name: 'Guy Hawkins',
-        avatar: 'https://i.pravatar.cc/150?img=8',
-        initials: 'GH',
-        color: '#F97316'
-      },
-      startDate: '15 Mar, 25',
-      dueDate: '26 Apr, 25',
-      category: 'Preventative',
-      priority: 'Medium',
-      status: 'Working',
-      location: 'Suite B',
-      asset: 'Fan Assembly - TRA...',
-      tags: ['preventive', 'maintenance']
-    }
-  ];
+  workOrders: WorkOrder[] = [];
+  readonly casesLoading;
+  readonly casesError;
+  breachedOnly = signal(false);
 
-  constructor(private dialog: MatDialog) {
+  constructor(private casesService: CasesService, private route: ActivatedRoute, private router: Router) {
+    this.casesLoading = this.casesService.casesLoading;
+    this.casesError   = this.casesService.casesError;
     this.dataSource = new MatTableDataSource(this.workOrders);
+    effect(() => {
+      const all = this.casesService.cases();
+      this.workOrders = this.breachedOnly() ? all.filter(w => w.tatBreached) : all;
+      this.dataSource.data = this.workOrders;
+      this.calculateStats();
+      this.createProgressChart();
+    });
   }
 
   ngOnInit() {
+    this.route.queryParamMap.subscribe(params => {
+      this.breachedOnly.set(params.get('filter') === 'breached');
+    });
+    this.casesService.loadConfirmedCases();
     this.calculateStats();
     this.dataSource.sortingDataAccessor = (item, property) => {
       switch (property) {
@@ -866,16 +239,7 @@ export class CasesComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   openWorkOrderDetail(row: WorkOrder) {
-    this.dialog.open(CaseDetails, {
-      width: '95vw',
-      maxWidth: '1400px',
-      height: '90vh',
-      maxHeight: '900px',
-      panelClass: 'work-order-detail-dialog-container',
-      data: row,
-      disableClose: false,
-      hasBackdrop: true
-    });
+    this.router.navigate(['/cases', row.wo]);
   }
 
   applySearch(event: Event) {
@@ -887,8 +251,8 @@ export class CasesComponent implements OnInit, AfterViewInit, OnDestroy {
   createFilter(): (data: WorkOrder, filter: string) => boolean {
     return (data: WorkOrder, filter: string): boolean => {
       const searchTerms = JSON.parse(filter);
-      
-      const matchesSearch = !searchTerms.search || 
+
+      const matchesSearch = !searchTerms.search ||
         data.wo.toLowerCase().includes(searchTerms.search) ||
         data.title.toLowerCase().includes(searchTerms.search) ||
         data.assignedTo.name.toLowerCase().includes(searchTerms.search) ||
@@ -896,13 +260,13 @@ export class CasesComponent implements OnInit, AfterViewInit, OnDestroy {
         data.location.toLowerCase().includes(searchTerms.search) ||
         data.asset.toLowerCase().includes(searchTerms.search);
 
-      const matchesAssignedTo = !searchTerms.assignedTo || 
+      const matchesAssignedTo = !searchTerms.assignedTo ||
         data.assignedTo.name.toLowerCase().includes(searchTerms.assignedTo);
 
-      const matchesLocation = !searchTerms.location || 
+      const matchesLocation = !searchTerms.location ||
         data.location.toLowerCase().includes(searchTerms.location);
 
-      const matchesPriority = !searchTerms.priority || 
+      const matchesPriority = !searchTerms.priority ||
         data.priority.toLowerCase() === searchTerms.priority;
 
       return matchesSearch && matchesAssignedTo && matchesLocation && matchesPriority;
@@ -916,7 +280,7 @@ export class CasesComponent implements OnInit, AfterViewInit, OnDestroy {
       location: this.locationFilter.toLowerCase(),
       priority: this.priorityFilter.toLowerCase()
     };
-    
+
     this.dataSource.filter = JSON.stringify(filterValue);
     // Reset pagination whenever filters change
     this.visibleCount = this.pageSize;
@@ -972,7 +336,7 @@ export class CasesComponent implements OnInit, AfterViewInit, OnDestroy {
         event.previousIndex,
         event.currentIndex
       );
-      
+
       const movedCase = event.container.data[event.currentIndex];
       const caseIndex = this.workOrders.findIndex(w => w.id === movedCase.id);
       if (caseIndex > -1) {

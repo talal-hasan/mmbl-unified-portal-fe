@@ -1,5 +1,33 @@
-import { Injectable, signal, computed } from '@angular/core';
+import { Injectable, inject, signal, computed } from '@angular/core';
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { catchError, of } from 'rxjs';
+import { environment } from '../../../environments/environment';
 import { DraftCase, WorkOrder, DraftQueueStats, SimilarityTier } from './cases.models';
+
+// ── Confirmed cases — real API shapes ──────────────────────────────────────
+// Same list endpoint/shape as the draft queue (see DraftQueueService /
+// DraftCaseApi), filtered by status=CONFIRMED instead of status=draft.
+export interface ConfirmedCaseApi {
+  id: string;
+  subject: string;
+  senderName: string;
+  senderEmail: string;
+  receivedAt: string;
+  similarity: boolean;
+  emailBody: string;
+  attachments: boolean;
+}
+
+export interface ConfirmedListResponse {
+  status: number;
+  message: string;
+  totalRecords: number;
+  records: {
+    source: string;
+    status: string;
+    data: ConfirmedCaseApi[];
+  };
+}
 
 /**
  * CasesService
@@ -17,13 +45,25 @@ import { DraftCase, WorkOrder, DraftQueueStats, SimilarityTier } from './cases.m
  */
 @Injectable({ providedIn: 'root' })
 export class CasesService {
+  private http = inject(HttpClient);
+  private readonly base = environment.apiBaseUrl;
 
   // ── Signals ────────────────────────────────────────────────────────────────
+  // NOTE: drafts()/draftStats() below still use mock data. They're no longer
+  // consulted for the header/sidebar badge counts (those now read
+  // DraftQueueService.totalRecords() and this service's own totalRecords()
+  // directly) — kept only in case something else in this file/consumers still
+  // reads `.drafts()`. Safe to remove once confirmed unused.
   private _drafts = signal<DraftCase[]>(MOCK_DRAFTS);
-  private _cases  = signal<WorkOrder[]>(MOCK_CONFIRMED_CASES);
+  private _cases  = signal<WorkOrder[]>([]);
 
   readonly drafts = this._drafts.asReadonly();
   readonly cases  = this._cases.asReadonly();
+
+  readonly casesLoading = signal(false);
+  readonly casesError   = signal<string | null>(null);
+  readonly casesLoaded  = signal(false);
+  readonly totalRecords = signal(0);
 
   readonly draftStats = computed<DraftQueueStats>(() => {
     const d = this._drafts();
@@ -34,6 +74,71 @@ export class CasesService {
       aiSuggestions:  pending.filter(x => x.similarityScore >= 80 && x.similarRefs.length > 0).length,
     };
   });
+
+  // ── Confirmed cases (real API) ───────────────────────────────────────────
+  /**
+   * GET /case-management/cases?status=CONFIRMED — same endpoint/shape as the
+   * draft queue, filtered to confirmed cases. The list response only carries
+   * id/subject/senderName/senderEmail/receivedAt/similarity/emailBody/
+   * attachments — none of WorkOrder's priority/status/assignedTo/category
+   * fields exist at list level, so mapToWorkOrder() fills those with clearly
+   * flagged placeholder defaults until the detail page (GET
+   * /cases/confirmed/{caseNo}) is opened and/or backend extends this list.
+   */
+  loadConfirmedCases(force = false): void {
+    if (this.casesLoaded() && !force) return;
+    this.casesLoading.set(true);
+    this.casesError.set(null);
+
+    const params = new HttpParams().set('status', 'CONFIRMED');
+
+    this.http
+      .get<ConfirmedListResponse>(`${this.base}/case-management/cases`, { params })
+      .pipe(
+        catchError(err => {
+          this.casesError.set(err.error?.message ?? err.message ?? 'Failed to load confirmed cases');
+          this.casesLoading.set(false);
+          return of(null);
+        })
+      )
+      .subscribe(res => {
+        if (res) {
+          this._cases.set((res.records?.data ?? []).map(c => this.mapToWorkOrder(c)));
+          this.totalRecords.set(res.totalRecords ?? 0);
+          this.casesLoaded.set(true);
+        }
+        this.casesLoading.set(false);
+      });
+  }
+
+  /** List-endpoint mapping — placeholder fields flagged below get overwritten once the detail page loads real data */
+  private mapToWorkOrder(c: ConfirmedCaseApi): WorkOrder {
+    return {
+      id: c.id,
+      wo: c.id,
+      title: c.subject || '(no subject)',
+      description: c.emailBody,
+      assignedTo: { name: 'Unassigned', avatar: '', initials: 'UN', color: '#9ca3af' }, // PLACEHOLDER — not in list response
+      startDate: this.formatListDate(c.receivedAt),
+      dueDate: 'TBD',                 // PLACEHOLDER — not in list response
+      category: 'General',            // PLACEHOLDER — not in list response
+      priority: 'Medium',             // PLACEHOLDER — not in list response
+      status: 'Assigned',             // PLACEHOLDER — not in list response
+      location: '—',
+      asset: '—',
+      source: 'Email',
+      tags: [],
+      tatRemaining: '—',
+      tatBreached: false,
+    };
+  }
+
+  private formatListDate(iso: string): string {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return '—';
+    return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit' });
+  }
 
   // ── Actions ────────────────────────────────────────────────────────────────
 
@@ -280,69 +385,5 @@ const MOCK_DRAFTS: DraftCase[] = [
     ocrExtracted: { customerName: 'Muhammad Usman', cnic: '31304-5678901-3', phone: '03451234567', confidence: 78 },
     ocrStatus: 'Failed',
     status: 'Pending',
-  },
-];
-
-const MOCK_CONFIRMED_CASES: WorkOrder[] = [
-  {
-    id: '1', wo: '2602-839',
-    title: 'Request for Transactional Record Against IBFT Ref#543891',
-    description: 'Customer requesting detailed transaction history for IBFT reference number 543891',
-    assignedTo: { name: 'Abdullah Kamran', avatar: 'https://i.pravatar.cc/150?img=1', initials: 'AK', color: '#FF6B9D' },
-    startDate: '12 Feb, 26', dueDate: 'Tomorrow',
-    category: 'Preventative', priority: 'High', status: 'Working',
-    location: 'Islamabad', asset: 'Assembly - TRA...',
-    tags: ['transaction', 'ibft', 'urgent'],
-    source: 'Email', tatRemaining: '06h 30m', tatBreached: false,
-  },
-  {
-    id: '2', wo: '2602-114', title: 'HVAC Routine Service',
-    description: 'Regular maintenance check for HVAC system',
-    assignedTo: { name: 'Dilawar Khan', avatar: 'https://i.pravatar.cc/150?img=2', initials: 'DK', color: '#FFB800' },
-    startDate: '9 Feb, 26', dueDate: 'Today',
-    category: 'Preventative', priority: 'Medium', status: 'Assigned',
-    location: 'Lahore', asset: 'Fan Assembly - TRA...',
-    tags: ['hvac', 'maintenance'],
-    source: 'Manual', tatRemaining: '02h 15m', tatBreached: false,
-  },
-  {
-    id: '3', wo: '2506-111', title: 'Activity Report Against Fraudulent Report Ref#66535',
-    description: 'Investigation and reporting on fraudulent activity reference 66535',
-    assignedTo: { name: 'Noman Ahmed', avatar: 'https://i.pravatar.cc/150?img=3', initials: 'NA', color: '#10B981' },
-    startDate: '11 Feb, 26', dueDate: 'Tomorrow',
-    category: 'Fraud Mitigation', priority: 'High', status: 'Working',
-    location: 'Area 55', asset: 'Fan Assembly - TRA...',
-    tags: ['fraud', 'investigation', 'urgent'],
-    source: 'Email', tatRemaining: '14h 00m', tatBreached: false,
-  },
-  {
-    id: '4', wo: '2506-003', title: 'Data Center Magnetic Tape Replacement',
-    description: 'Replace old magnetic tapes in the data center',
-    assignedTo: { name: 'Momina Afzal', avatar: 'https://i.pravatar.cc/150?img=4', initials: 'MA', color: '#8B5CF6' },
-    startDate: '13 Feb, 26', dueDate: '22 Feb, 26',
-    category: 'Preventative', priority: 'Medium', status: 'Completed',
-    location: 'Karachi', asset: 'Fan Assembly - TRA...',
-    tags: ['data-center', 'replacement'],
-    source: 'CMS', tatRemaining: '—', tatBreached: false,
-  },
-  {
-    id: '5', wo: '2506-015', title: 'Incorrect Balance Statement Ref#14423',
-    description: 'Customer reporting incorrect balance in statement reference 14423',
-    assignedTo: { name: 'Basit Khurram', avatar: 'https://i.pravatar.cc/150?img=5', initials: 'BK', color: '#FF6B9D' },
-    startDate: '01 Feb, 26', dueDate: '13 Feb, 26',
-    category: 'Customer Care', priority: 'High', status: 'Breached',
-    location: 'Lahore', asset: 'Fan Assembly - TRA...',
-    tags: ['balance', 'statement', 'customer-care'],
-    source: 'Email', tatRemaining: '-04h 22m', tatBreached: true,
-  },
-  {
-    id: '6', wo: '2506-054', title: 'Account Takeover Attempt Reported',
-    description: 'Scheduled HVAC maintenance service',
-    assignedTo: { name: 'Uzair Amjad', avatar: 'https://i.pravatar.cc/150?img=6', initials: 'UA', color: '#EC4899' },
-    startDate: '12 Mar, 26', dueDate: '23 Mar, 26',
-    category: 'Preventative', priority: 'Low', status: 'Assigned',
-    location: 'Islamabad', asset: 'Fan Assembly - TRA...',
-    tags: ['hvac', 'routine'],
-    source: 'ServiceNow', tatRemaining: '30h 00m', tatBreached: false,
   },
 ];

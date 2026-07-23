@@ -11,6 +11,7 @@ $text-muted: #888888;
 // Accent Colors
 $accent-red: #dc2626;
 $accent-black: #000000;
+$grad-tab: linear-gradient(120deg, #E11D48 0%, #BE123C 55%, #9F1239 100%);
 $accent-white: #ffffff;
 $accent-gray: #6b7280;
 $accent-blue: #3b82f6;
@@ -603,19 +604,37 @@ $shadow-xl: 0 20px 25px rgba(0, 0, 0, 0.12);
 
       .cases-table {
         width: 100%;
+        position: relative;
+
+        // Material's CDK table renders header cells as independent flex boxes, so a
+        // background set directly on .mat-mdc-header-row paints per-cell instead of
+        // as one continuous band. Painting it as an absolutely-positioned layer behind
+        // the row (sized to the fixed 44px header height) sidesteps that entirely.
+        &::before {
+          content: '';
+          position: absolute;
+          top: 0; left: 0; right: 0;
+          height: 44px;
+          background: $grad-tab;
+          border-radius: 12px 12px 0 0;
+          z-index: 0;
+          pointer-events: none;
+        }
 
         .mat-mdc-header-row {
-          // background: $accent-black;
-          background: #a71131;
+          background: transparent;
           height: 44px;
+          position: relative;
+          z-index: 1;
         }
 
         .mat-mdc-header-cell {
+          background: transparent;
           color: $accent-white;
           font-size: 12px;
           font-weight: 700;
           letter-spacing: 0.5px;
-          border-bottom: 2px solid #a71131;
+          border-bottom: 2px solid #9F1239;
           padding: 4px 10px;
           text-transform: uppercase;
 
@@ -1092,7 +1111,7 @@ $shadow-xl: 0 20px 25px rgba(0, 0, 0, 0.12);
     .cases-toolbar {
       .toolbar-left {
         flex-wrap: wrap;
-        
+
         .search-box {
           min-width: 150px;
           max-width: 250px;
@@ -1101,7 +1120,7 @@ $shadow-xl: 0 20px 25px rgba(0, 0, 0, 0.12);
         .filter-btn,
         .clear-filters-btn {
           padding: 10px 12px;
-          
+
           span {
             display: none;
           }
@@ -1218,4 +1237,37 @@ $shadow-xl: 0 20px 25px rgba(0, 0, 0, 0.12);
   &:hover {
     background: $bg-primary !important;
   }
+}
+// ── Fixed viewport layout: header/toolbar stay put, the list itself scrolls,
+//    pagination/load-more bar stays pinned to the bottom of the screen ──────
+.cases-dashboard-container {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+
+  .analytics-section,
+  .cases-toolbar,
+  .error-banner {
+    flex-shrink: 0;
+  }
+}
+
+.cases-list {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+
+  .table-container {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
+}
+
+.load-more-bar {
+  flex-shrink: 0;
 }

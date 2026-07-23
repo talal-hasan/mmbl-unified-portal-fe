@@ -36,8 +36,9 @@
       @for (item of navItems(); track item.path) {
         <a
           class="nav-chip"
-          [class.active]="isActive(item.path)"
+          [class.active]="isActive(item)"
           [routerLink]="item.path"
+          [queryParams]="item.queryParams ?? null"
         >
           <!-- <mat-icon class="chip-icon">{{ item.icon }}</mat-icon> -->
           <span class="chip-label">{{ item.label }}</span>

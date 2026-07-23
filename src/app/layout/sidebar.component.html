@@ -65,6 +65,9 @@
       >
         <mat-icon>list_alt</mat-icon>
         <span>Case Queue</span>
+        @if (casesCount() > 0) {
+          <span class="nav-badge draft">{{ casesCount() }}</span>
+        }
       </a>
 
       <!-- Todos -->

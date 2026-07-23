@@ -13,6 +13,7 @@ $line:   #e5e7eb;
 $text:   #111827;
 $text2:  #4b5563;
 $muted:  #9ca3af;
+$grad-tab: linear-gradient(120deg, #E11D48 0%, #BE123C 55%, #9F1239 100%);
 
 @keyframes fade-up { from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)} }
 @keyframes spin { to{transform:rotate(360deg)} }
@@ -50,7 +51,7 @@ $muted:  #9ca3af;
 // ── Top bar ───────────────────────────────────────────────────────────────────
 .dd-topbar {
   display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;
-  background:$white; border:2px solid $black; border-radius:12px; padding:12px 18px; margin-bottom:14px;
+  background:$white; border:2px solid $hred; border-radius:12px; padding:12px 18px; margin-bottom:14px;
 
   .dd-topbar-left { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
   .dd-topbar-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
@@ -91,8 +92,8 @@ $muted:  #9ca3af;
   font-family:'DM Sans',sans-serif; transition:all .15s;
   mat-icon { font-size:17px; width:17px; height:17px; }
   &.ghost { background:$white; border:1px solid $black; color:$text2; &:hover { background:$black; color:$white; } }
-  &.dark  { background:$black; border:none; color:$white; &:hover { filter:brightness(1.15); } }
-  &.green { background:$green; border:none; color:$white; &:hover { filter:brightness(1.08); } }
+  &.dark  { background:$grad-tab; border:none; color:$white; box-shadow:0 3px 10px rgba(225,29,72,.3); &:hover { filter:brightness(1.08); } }
+  &.green { background:$grad-tab; border:none; color:$white; box-shadow:0 3px 10px rgba(225,29,72,.3); &:hover { filter:brightness(1.08); } }
   &.icon  { width:36px; padding:0; justify-content:center; background:$white; border:1px solid $line; color:$muted; &:hover { background:#f3f4f6; } }
 }
 
@@ -109,26 +110,27 @@ $muted:  #9ca3af;
 // ── Case header ───────────────────────────────────────────────────────────────
 .dd-header {
   display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap;
-  background:$white; border:2px solid $hred; border-radius:12px; padding:18px 20px; margin-bottom:14px;
+  background:$grad-tab; border:2px solid transparent; border-radius:12px; padding:18px 20px; margin-bottom:14px;
+  box-shadow: 0 4px 14px rgba(225, 29, 72, 0.25);
 
-  .dd-title { font-size:20px; font-weight:700; margin:0 0 6px; color:$text; }
+  .dd-title { font-size:20px; font-weight:700; margin:0 0 6px; color:$white; }
   .dd-meta  {
-    display:flex; align-items:center; gap:6px; font-size:13px; color:$muted; flex-wrap:wrap;
-    mat-icon { font-size:15px; width:15px; height:15px; }
-    .sep { color:$line; }
+    display:flex; align-items:center; gap:6px; font-size:13px; color:rgba(255,255,255,.85); flex-wrap:wrap;
+    mat-icon { font-size:15px; width:15px; height:15px; color:rgba(255,255,255,.85); }
+    .sep { color:rgba(255,255,255,.4); }
   }
   .dd-header-badges { display:flex; flex-direction:column; gap:6px; align-items:flex-end; }
 }
 
 .att-badge {
   display:inline-flex; align-items:center; gap:4px; font-size:12px; font-weight:700;
-  background:#dbeafe; color:#1e40af; padding:3px 9px; border-radius:6px;
+  background:rgba(255,255,255,.22); color:$white; padding:3px 9px; border-radius:6px;
   mat-icon { font-size:14px; width:14px; height:14px; }
 }
 
 .assigned-badge {
   display:inline-flex; align-items:center; gap:4px; font-size:12px; font-weight:700;
-  background:#dcfce7; color:#15803d; padding:3px 9px; border-radius:6px;
+  background:rgba(255,255,255,.22); color:$white; padding:3px 9px; border-radius:6px;
   mat-icon { font-size:14px; width:14px; height:14px; }
 }
 
@@ -141,7 +143,7 @@ $muted:  #9ca3af;
 .dd-left { display:flex; flex-direction:column; gap:14px; }
 
 .dd-card {
-  background:$white; border:2px solid $black; border-radius:12px; padding:16px 18px;
+  background:$white; border:2px solid $hred; border-radius:12px; padding:16px 18px;
   box-shadow:0 1px 3px rgba(0,0,0,.06);
 }
 
@@ -153,7 +155,7 @@ $muted:  #9ca3af;
 // Field grid — 2-column layout for read-only Case Information fields
 .field-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 2px 20px;
 }
 .field-row {
@@ -229,7 +231,7 @@ $muted:  #9ca3af;
 
 // ── RIGHT column ──────────────────────────────────────────────────────────────
 .dd-right {
-  background:$white; border:2px solid $black; border-radius:12px; overflow:hidden;
+  background:$white; border:2px solid $hred; border-radius:12px; overflow:hidden;
   position:sticky; top:80px;
 }
 
@@ -263,11 +265,30 @@ $muted:  #9ca3af;
   mat-icon { font-size:15px; width:15px; height:15px; }
 }
 
+.email-body-wrap {
+  border-radius: 8px;
+  overflow: hidden; // keeps the rounded corners clipping the scrollable child cleanly
+}
+
 .email-body-text {
-  font-family:'DM Sans',sans-serif; font-size:13px; line-height:1.7; color:$text2;
-  background:$bg; padding:14px; border-radius:8px; border:1px solid $line;
-  white-space:pre-wrap; margin:0; cursor:text;
-  user-select:text; -webkit-user-select:text;
+  display: block;
+  font-family: 'IBM Plex Mono', 'DM Sans', monospace; // monospace keeps space-aligned "tables" in plain-text emails lined up
+  font-size: 12.5px; line-height: 1.7; color: $text2;
+  background: $bg; padding: 14px; border-radius: 8px; border: 1px solid $line;
+  white-space: pre;          // preserve exact spacing/table alignment — no forced wrap
+  overflow-x: auto;          // scroll horizontally instead of squashing/wrapping long lines
+  max-width: 100%;
+  margin: 0; cursor: text;
+  user-select: text; -webkit-user-select: text;
+  tab-size: 4;
+
+  // Thin, professional-looking horizontal scrollbar (webkit + firefox)
+  scrollbar-width: thin;
+  scrollbar-color: #c7c9cf transparent;
+  &::-webkit-scrollbar { height: 6px; }
+  &::-webkit-scrollbar-track { background: transparent; }
+  &::-webkit-scrollbar-thumb { background: #c7c9cf; border-radius: 6px; }
+  &::-webkit-scrollbar-thumb:hover { background: #a7a9b0; }
 }
 
 // Activity panel
@@ -439,7 +460,7 @@ $muted:  #9ca3af;
 }
 .upload-btn {
   display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px;
-  border: 2px solid $black; border-radius: 8px; background: $black; color: white;
+  border: 2px solid $hred; border-radius: 8px; background: $black; color: white;
   font-size: 13px; font-weight: 700; cursor: pointer; font-family: 'DM Sans', sans-serif;
   mat-icon { font-size: 17px; width: 17px; height: 17px; }
   &:hover:not(:disabled) { background: $red; border-color: $red; }
@@ -532,7 +553,7 @@ $muted:  #9ca3af;
 .tray-panel {
   position: fixed; right: 24px; bottom: 24px; z-index: 1500;
   width: 380px; max-width: 92vw; max-height: 60vh;
-  background: $white; border-radius: 14px; border: 2px solid $black;
+  background: $white; border-radius: 14px; border: 2px solid $hred;
   box-shadow: 0 12px 40px rgba(0,0,0,.28);
   display: flex; flex-direction: column; overflow: hidden;
   animation: tray-slide-up .18s ease;
@@ -649,7 +670,7 @@ $muted:  #9ca3af;
 
 .insert-tray-menu {
   position: absolute; top: 36px; right: 0; z-index: 30;
-  width: 300px; max-height: 320px; background: $white; border: 2px solid $black;
+  width: 300px; max-height: 320px; background: $white; border: 2px solid $hred;
   border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.2);
   display: flex; flex-direction: column; overflow: hidden;
   animation: tray-slide-up .14s ease;
@@ -756,7 +777,8 @@ $muted:  #9ca3af;
   }
 }
 
-.subject-card-body { display: flex; flex-direction: column; gap: 10px; }
+.subject-card-body { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
+@media (max-width: 640px) { .subject-card-body { grid-template-columns: 1fr; } }
 
 .subj-field {
   display: flex; flex-direction: column; gap: 5px;
@@ -836,3 +858,58 @@ $muted:  #9ca3af;
   color: $green; font-weight: 600; white-space: nowrap;
   mat-icon { font-size: 14px; width: 14px; height: 14px; }
 }
+
+// ── Activity tab: routing/update history timeline (real API) ────────────────
+.dd-empty-inline {
+  display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 40px 16px;
+  color: $muted; text-align: center;
+  mat-icon { font-size: 30px; width: 30px; height: 30px; opacity: .35; }
+  p { font-size: 13px; margin: 0; }
+}
+
+.movement-timeline { display: flex; flex-direction: column; padding: 4px 0; }
+.movement-entry { display: flex; gap: 12px; position: relative; }
+.movement-marker {
+  flex-shrink: 0; width: 30px; height: 30px; border-radius: 50%; display: flex;
+  align-items: center; justify-content: center; color: #fff; z-index: 1;
+  mat-icon { font-size: 16px; width: 16px; height: 16px; }
+}
+.movement-line {
+  position: absolute; left: 14px; top: 30px; bottom: -4px; width: 2px; background: $line;
+}
+.movement-entry:last-child .movement-line { display: none; }
+.movement-card {
+  flex: 1; min-width: 0; background: #fff; border: 1px solid $line; border-radius: 10px;
+  padding: 12px 14px; margin-bottom: 16px;
+}
+.movement-card-head {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 6px;
+}
+.movement-action-badge {
+  color: #fff; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .4px;
+  border-radius: 5px; padding: 3px 8px;
+}
+.movement-dept-flow {
+  display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: $text2;
+  mat-icon { font-size: 13px; width: 13px; height: 13px; color: $muted; }
+}
+.movement-timestamp { margin-left: auto; font-size: 11px; color: $muted; }
+.movement-by {
+  display: flex; align-items: center; gap: 4px; font-size: 12px; color: $text2; margin-bottom: 4px;
+  mat-icon { font-size: 14px; width: 14px; height: 14px; color: $muted; }
+}
+.movement-remarks {
+  display: flex; align-items: flex-start; gap: 5px; font-size: 12.5px; color: $text; background: $bg;
+  border-radius: 6px; padding: 6px 8px; margin: 6px 0; line-height: 1.5;
+  mat-icon { font-size: 14px; width: 14px; height: 14px; color: $muted; flex-shrink: 0; margin-top: 1px; }
+}
+.movement-changes {
+  border-top: 1px dashed $line; margin-top: 8px; padding-top: 8px;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.movement-change-row { display: flex; gap: 8px; font-size: 12px; line-height: 1.5; }
+.mc-field {
+  flex-shrink: 0; min-width: 120px; font-weight: 700; color: $muted; text-transform: uppercase;
+  font-size: 10px; letter-spacing: .3px; padding-top: 1px;
+}
+.mc-summary { color: $text2; word-break: break-word; }

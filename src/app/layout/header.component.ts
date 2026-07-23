@@ -13,8 +13,9 @@ import { Subscription } from 'rxjs';
 import { ThemeService } from '../core/services/theme.service';
 import { AuthService } from '../core/services/auth.service';
 import { CasesService } from '../features/cases/cases.service';
+import { DraftQueueService } from '../features/draft-queue/draft-queue.service';
 
-interface NavItem { label: string; path: string; badge?: number; }
+interface NavItem { label: string; path: string; queryParams?: Record<string, string>; badge?: number; }
 interface Notification {
   id: number; title: string; message: string;
   time: string; read: boolean; type: 'info'|'warning'|'success'|'error';
@@ -33,7 +34,15 @@ export class HeaderComponent implements AfterViewInit, OnDestroy {
   themeService = inject(ThemeService);
   authService  = inject(AuthService);
   casesService = inject(CasesService);
+  draftQueueService = inject(DraftQueueService);
   router       = inject(Router);
+
+  constructor() {
+    // Header is mounted app-wide, so kick these off here — the nav badges
+    // need real totals even before the user has visited Draft Cases / Cases.
+    this.draftQueueService.load();
+    this.casesService.loadConfirmedCases();
+  }
 
   @ViewChild('navScroll') navScrollEl!: ElementRef<HTMLElement>;
 
@@ -42,14 +51,15 @@ export class HeaderComponent implements AfterViewInit, OnDestroy {
   canScrollLeft  = false;
   canScrollRight = false;
 
-  // Live draft badge from service
-  readonly draftCount = computed(() => this.casesService.draftStats().awaitingDraft);
+  // Live badge counts from the actual API totals (same numbers shown on each list's KPI card)
+  readonly draftCount = computed(() => this.draftQueueService.totalRecords());
+  readonly casesCount = computed(() => this.casesService.totalRecords());
 
   readonly navItems = computed<NavItem[]>(() => [
     { label: 'Dashboard',   path: '/dashboard' },
     { label: 'Draft Cases', path: '/draft-cases', badge: this.draftCount() },
-    { label: 'Cases',       path: '/cases' },
-    { label: 'Breached',    path: '/cases' },   // filters to breached — update when route exists
+    { label: 'Cases',       path: '/cases', badge: this.casesCount() },
+    { label: 'Breached',    path: '/cases', queryParams: { filter: 'breached' } },
     { label: 'To-Do',       path: '/todos' },
     { label: 'Reports',     path: '/reports' },
   ]);
@@ -78,8 +88,9 @@ export class HeaderComponent implements AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void { this.routerSub?.unsubscribe(); }
 
-  isActive(path: string): boolean {
-    return this.router.isActive(path, { paths: 'subset', queryParams: 'ignored', fragment: 'ignored', matrixParams: 'ignored' });
+  isActive(item: NavItem): boolean {
+    const tree = this.router.createUrlTree([item.path], { queryParams: item.queryParams ?? {} });
+    return this.router.isActive(tree, { paths: 'exact', queryParams: 'exact', fragment: 'ignored', matrixParams: 'ignored' });
   }
 
   onNavClick(item: NavItem): void { /* router handles navigation */ }

@@ -50,6 +50,13 @@ export const routes: Routes = [
           import('./features/cases/cases.component').then(m => m.CasesComponent),
       },
 
+      // Confirmed Case Detail — full page, same pattern as draft-cases/:caseNo
+      {
+        path: 'cases/:caseNo',
+        loadComponent: () =>
+          import('./features/cases/case-details/case-details').then(m => m.CaseDetails),
+      },
+
       // Todo
       {
         path: 'todos',

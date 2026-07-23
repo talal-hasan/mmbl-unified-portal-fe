@@ -139,6 +139,8 @@ export interface UpdateCasePayload {
     customerInfoData: UpdateCustomerInfo[];
     attachments: UpdateCaseAttachment[];
   };
+  performedBy: string;
+  remarks?: string;
 }
 
 export interface UpdateCaseResponse {
@@ -153,6 +155,37 @@ export interface UpdateCaseResponse {
       customerInfoData: UpdateCustomerInfo[];
       attachments: UpdateCaseAttachment[];
     };
+  };
+}
+
+// ── Case movement / update history — GET /case-management/cases/movement/{caseNo} ──
+// Shared by both draft-detail and confirmed case-details — endpoint is caseNo-generic.
+export interface MovementChange {
+  fieldName: string;
+  previousValue: string | null;
+  currentValue: string | null;
+  changeType: string;
+}
+
+export interface MovementEntry {
+  id: number;
+  fromDepartment: string | null;
+  toDepartment: string | null;
+  actionType: string | null;
+  performedBy: string | null;
+  assignee: string | null;
+  remarks: string | null;
+  createdAt: string;
+  changes: MovementChange[];
+}
+
+export interface MovementResponse {
+  status: number;
+  message: string;
+  data: {
+    caseNo: string;
+    totalRecords: number;
+    movements: MovementEntry[];
   };
 }
 
@@ -270,21 +303,20 @@ export class DraftDetailService {
       );
   }
 
-  // ── Confirm case status (real endpoint) ─────────────────────────────────────
-  // POST /mmbl/api/v1/case-management/case/status
-  // Note the field name is lowercase "caseno" (not "caseNo") — matches the
-  // API contract exactly, not our usual camelCase convention.
+  // ── Confirm case (real endpoint) ─────────────────────────────────────────────
+  // POST /mmbl/api/v1/case-management/case/confirm/{caseNo}
+  // body: { performedBy, remarks }
   readonly confirming     = signal(false);
   readonly confirmError   = signal<string | null>(null);
 
-  confirmCaseStatus(caseNo: string, status: string) {
+  confirmCaseStatus(caseNo: string, performedBy: string, remarks = '') {
     this.confirming.set(true);
     this.confirmError.set(null);
 
     return this.http
       .post<{ status: number; message: string }>(
-        `${this.base}/case-management/case/status`,
-        { caseno: caseNo, status }
+        `${this.base}/case-management/case/confirm/${caseNo}`,
+        { performedBy, remarks }
       )
       .pipe(
         catchError(err => {
@@ -292,6 +324,30 @@ export class DraftDetailService {
           return of(null);
         }),
         finalize(() => this.confirming.set(false))
+      );
+  }
+
+  // ── Close case (real endpoint) ───────────────────────────────────────────────
+  // POST /mmbl/api/v1/case-management/cases/close/{caseNo}
+  // body: { remarks }
+  readonly closing    = signal(false);
+  readonly closeError = signal<string | null>(null);
+
+  closeCase(caseNo: string, remarks = '') {
+    this.closing.set(true);
+    this.closeError.set(null);
+
+    return this.http
+      .post<{ status: number; message: string }>(
+        `${this.base}/case-management/cases/close/${caseNo}`,
+        { remarks }
+      )
+      .pipe(
+        catchError(err => {
+          this.closeError.set(err.error?.message ?? err.message ?? 'Failed to close case');
+          return of(null);
+        }),
+        finalize(() => this.closing.set(false))
       );
   }
 

@@ -33,7 +33,6 @@
       <button class="back-btn" (click)="goBack()" matTooltip="Back to Draft Queue">
         <mat-icon>arrow_back</mat-icon>
       </button>
-      <div class="case-badge draft">DRAFT</div>
       <span class="case-number">{{ d.caseNo }}</span>
       <span class="priority-chip {{ priorityClass(d.priority) }}">
         <mat-icon>flag</mat-icon> {{ priorityLabel(d.priority) }}
@@ -194,7 +193,7 @@
               <mat-icon>{{ actionReady() ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon> Action
             </span>
             <span class="readiness-pill" [class.ready]="subjectsReady()">
-              <mat-icon>{{ subjectsReady() ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon> Subject
+              <mat-icon>{{ subjectsReady() ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon> Details
             </span>
           </div>
         </div>
@@ -264,7 +263,7 @@
         <!-- Subjects card -->
         <div class="dd-card">
           <div class="id-table-header">
-            <h3 class="dd-card-title"><mat-icon>groups</mat-icon> Subjects</h3>
+            <h3 class="dd-card-title"><mat-icon>groups</mat-icon> Details</h3>
             <div class="header-actions">
               <button class="insert-tray-trigger" (click)="openInsertMenu('new-subject')"
                       [class.active]="insertMenuFor === 'new-subject'" matTooltip="Insert from Tray">
@@ -272,13 +271,13 @@
                 @if (trayItems().length > 0) { <span class="tray-badge">{{ trayItems().length }}</span> }
               </button>
               <button class="add-row-btn" (click)="addSubject()">
-                <mat-icon>add</mat-icon> Add Subject
+                <mat-icon>add</mat-icon> Add Detail
               </button>
 
               @if (insertMenuFor === 'new-subject') {
                 <div class="insert-tray-menu">
                   <div class="itm-header">
-                    <span>Insert from Tray → New Subject</span>
+                    <span>Insert from Tray → New Detail</span>
                     @if (selectedTrayCount() > 0) {
                       <button class="itm-batch-btn" (click)="insertCheckedTrayItemsOntoSubject('new')">
                         Insert {{ selectedTrayCount() }} checked
@@ -308,7 +307,7 @@
                  (drop)="onDropOnSubject($event, 'new')">
               <div class="id-empty">
                 <mat-icon>groups</mat-icon>
-                <p>Drop a name, CNIC, phone or account here to create the first subject, or click <strong>Add Subject</strong></p>
+                <p>Drop a name, CNIC, phone or account here to create the first detail, or click <strong>Add Detail</strong></p>
               </div>
             </div>
           }
@@ -318,12 +317,12 @@
                  (dragover)="onDragOver($event, subj.id)" (dragleave)="onDragLeave()"
                  (drop)="onDropOnSubject($event, subj.id)">
               <div class="subject-card-header">
-                <span class="subj-index-label">Subject {{ $index + 1 }}{{ subj.name ? ' — ' + subj.name : '' }}</span>
+                <span class="subj-index-label">Detail {{ $index + 1 }}{{ subj.name ? ' — ' + subj.name : '' }}</span>
                 <button class="insert-tray-trigger small" (click)="openInsertMenu(subj.id)"
                         [class.active]="insertMenuFor === subj.id" matTooltip="Insert from Tray">
                   <mat-icon>inventory_2</mat-icon>
                 </button>
-                <button class="del-btn" (click)="removeSubject(subj.id)" matTooltip="Remove subject">
+                <button class="del-btn" (click)="removeSubject(subj.id)" matTooltip="Remove detail">
                   <mat-icon>close</mat-icon>
                 </button>
 
@@ -644,32 +643,64 @@
         }
 
 
-        <!-- Activity tab -->
+        <!-- Activity tab (real API: GET /cases/movement/{caseNo}) -->
         @if (activeTab === 'activity') {
           <div class="activity-panel">
-            <div class="activity-item">
-              <div class="act-dot green"></div>
-              <div class="act-body">
-                <span class="act-text">Draft case created from incoming email</span>
-                <span class="act-time">{{ formatDate(d.caseData.createdAt) }}</span>
-              </div>
-            </div>
-            @if (d.caseData.updatedAt !== d.caseData.createdAt) {
-              <div class="activity-item">
-                <div class="act-dot blue"></div>
-                <div class="act-body">
-                  <span class="act-text">Case updated</span>
-                  <span class="act-time">{{ formatDate(d.caseData.updatedAt) }}</span>
-                </div>
-              </div>
+
+            @if (movementLoading()) {
+              <div class="dd-empty-inline"><mat-icon>hourglass_empty</mat-icon><p>Loading history…</p></div>
             }
-            @if (d.assignedTo) {
-              <div class="activity-item">
-                <div class="act-dot orange"></div>
-                <div class="act-body">
-                  <span class="act-text">Assigned to {{ d.assignedTo }}</span>
-                  <span class="act-time">—</span>
-                </div>
+            @if (movementError()) {
+              <div class="dd-empty-inline"><mat-icon>error_outline</mat-icon><p>{{ movementError() }}</p></div>
+            }
+            @if (!movementLoading() && !movementError() && movementHistory().length === 0) {
+              <div class="dd-empty-inline"><mat-icon>history</mat-icon><p>No history yet</p></div>
+            }
+
+            @if (!movementLoading() && movementHistory().length > 0) {
+              <div class="movement-timeline">
+                @for (m of movementHistory(); track m.id) {
+                  <div class="movement-entry">
+                    <div class="movement-marker" [style.background]="movementActionMeta(m.actionType).color">
+                      <mat-icon>{{ movementActionMeta(m.actionType).icon }}</mat-icon>
+                    </div>
+                    <div class="movement-line"></div>
+
+                    <div class="movement-card">
+                      <div class="movement-card-head">
+                        <span class="movement-action-badge" [style.background]="movementActionMeta(m.actionType).color">
+                          {{ movementActionMeta(m.actionType).label }}
+                        </span>
+                        @if (m.fromDepartment || m.toDepartment) {
+                          <span class="movement-dept-flow">
+                            {{ m.fromDepartment || '—' }} <mat-icon>arrow_forward</mat-icon> {{ m.toDepartment || '—' }}
+                          </span>
+                        }
+                        <span class="movement-timestamp">{{ formatDate(m.createdAt) }}</span>
+                      </div>
+
+                      <div class="movement-by">
+                        <mat-icon>person</mat-icon> {{ m.performedBy || 'System' }}
+                        @if (m.assignee) { <span> · assigned to {{ m.assignee }}</span> }
+                      </div>
+
+                      @if (m.remarks) {
+                        <div class="movement-remarks"><mat-icon>chat_bubble_outline</mat-icon> {{ m.remarks }}</div>
+                      }
+
+                      @if (m.changes?.length) {
+                        <div class="movement-changes">
+                          @for (c of m.changes; track c.fieldName) {
+                            <div class="movement-change-row">
+                              <span class="mc-field">{{ movementFieldLabel(c.fieldName) }}</span>
+                              <span class="mc-summary">{{ movementChangeSummary(c) }}</span>
+                            </div>
+                          }
+                        </div>
+                      }
+                    </div>
+                  </div>
+                }
               </div>
             }
           </div>

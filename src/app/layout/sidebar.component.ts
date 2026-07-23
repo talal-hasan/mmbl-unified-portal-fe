@@ -8,6 +8,7 @@ import { HasPermissionDirective } from '../shared/directives/has-permission.dire
 import { HasRoleDirective } from '../shared/directives/has-role.directive';
 import { AuthService } from '../core/services/auth.service';
 import { CasesService } from '../features/cases/cases.service';
+import { DraftQueueService } from '../features/draft-queue/draft-queue.service';
 
 @Component({
   selector: 'app-sidebar',
@@ -31,9 +32,12 @@ export class SidebarComponent {
 
   private authService  = inject(AuthService);
   private casesService = inject(CasesService);
+  private draftQueueService = inject(DraftQueueService);
 
-  // Live draft count for the badge
-  readonly draftCount = computed(() => this.casesService.draftStats().awaitingDraft);
+  // Live counts — same totals shown on each list's own KPI card.
+  // (HeaderComponent already triggers the initial load for both; these just read the signals.)
+  readonly draftCount = computed(() => this.draftQueueService.totalRecords());
+  readonly casesCount = computed(() => this.casesService.totalRecords());
 
   // User display info from JWT
   readonly userName    = computed(() => this.authService.user()?.name  ?? '');

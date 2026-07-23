@@ -11,9 +11,10 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { HttpClient } from '@angular/common/http';
 import { DomSanitizer, SafeResourceUrl, SafeHtml } from '@angular/platform-browser';
 import { catchError, of } from 'rxjs';
-import { DraftDetailService, AttachmentItem, LeaRequester, LeaSubject, UpdateCustomerInfo, UpdateCasePayload, UpdateCaseAttachment } from './draft-detail.service';
+import { DraftDetailService, AttachmentItem, LeaRequester, LeaSubject, UpdateCustomerInfo, UpdateCasePayload, UpdateCaseAttachment, MovementEntry, MovementResponse, MovementChange } from './draft-detail.service';
 import { environment } from '../../../../environments/environment';
 import { IdentifierParserService, ClassifiedType } from '../../cases/case-details/identifier-parser.service';
+import { AuthService } from '../../../core/services/auth.service';
 
 // ── Selection Tray ───────────────────────────────────────────────────────────
 export interface TrayItem {
@@ -81,6 +82,7 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
   private sanitizer   = inject(DomSanitizer);
   private http        = inject(HttpClient);
   private parser      = inject(IdentifierParserService);
+  private authService  = inject(AuthService);
   private base        = environment.apiBaseUrl;
 
   readonly detail             = this.svc.detail;
@@ -91,6 +93,12 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
   readonly attachmentsError   = this.svc.attachmentsError;
 
   caseNo = '';
+
+  // ── History (case movement) ───────────────────────────────────────────────
+  movementHistory = signal<MovementEntry[]>([]);
+  movementLoading = signal(false);
+  movementLoaded  = signal(false);
+  movementError   = signal<string | null>(null);
 
   // ── Department-driven view ────────────────────────────────────────────────
   // 'LEA' → full requester/action/subjects flow, in-system lifecycle.
@@ -125,7 +133,7 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
     return true;
   });
   readonly subjectsReady = computed(() =>
-    this.subjects().some(s => this.str(s.cnic).trim() || s.contacts.length > 0 || s.accounts.length > 0)
+    this.subjects().some(s => this.str(s.name).trim() || this.str(s.cnic).trim() || s.contacts.length > 0 || s.accounts.length > 0)
   );
   readonly isReadyToConfirm = computed(() =>
     this.requesterReady() && this.actionReady() && this.subjectsReady()
@@ -323,7 +331,7 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
   // ── Subject CRUD ──────────────────────────────────────────────────────────
   addSubject(): Subject {
     const s: Subject = { id: `subj-${Date.now()}-${Math.random()}`, name: '', cnic: '', contacts: [], accounts: [] };
-    this.subjects.update(list => [...list, s]);
+    this.subjects.update(list => [s, ...list]);
     this.markDirty();
     return s;
   }
@@ -498,6 +506,9 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
     this.activeTab = tab;
     if (tab === 'files' && !this.svc.attachmentsLoaded()) {
       this.svc.loadAttachments(this.caseNo);
+    }
+    if (tab === 'activity' && !this.movementLoaded()) {
+      this.loadMovementHistory();
     }
     if (tab !== 'files') this.selectedAttachment.set(null);
   }
@@ -1020,6 +1031,7 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
         attachments, // new, not-yet-uploaded files — sent as base64 bytes,
                      // uploaded in the same call as the rest of the form
       },
+      performedBy: this.authService.user()?.name ?? 'Unknown',
     };
   }
 
@@ -1145,7 +1157,7 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
       return;
     }
 
-    this.svc.confirmCaseStatus(this.caseNo, 'CONFIRMED').subscribe(res => {
+    this.svc.confirmCaseStatus(this.caseNo, this.authService.user()?.name ?? 'Unknown').subscribe(res => {
       if (res) {
         try { sessionStorage.removeItem(this.sessionKey()); } catch { /* ignore */ }
         this.snackBar.open(`${this.caseNo} confirmed — moved to Confirmed Cases`, 'Close', {
@@ -1179,5 +1191,65 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
 
   priorityLabel(p: string): string {
     return { HIGH: 'High', NORMAL: 'Normal', LOW: 'Low' }[p] ?? p;
+  }
+
+  // ── History (case movement) ───────────────────────────────────────────────
+  loadMovementHistory(force = false): void {
+    if (this.movementLoaded() && !force) return;
+    this.movementLoading.set(true);
+    this.movementError.set(null);
+
+    this.http.get<MovementResponse>(`${this.base}/case-management/cases/movement/${this.caseNo}`)
+      .pipe(catchError(err => {
+        this.movementError.set(err.error?.message ?? err.message ?? 'Failed to load history');
+        this.movementLoading.set(false);
+        return of(null);
+      }))
+      .subscribe(res => {
+        if (res) {
+          this.movementHistory.set(res.data?.movements ?? []);
+          this.movementLoaded.set(true);
+        }
+        this.movementLoading.set(false);
+      });
+  }
+
+  /** UPDATED/FORWARD/ROUTED/... → icon + accent color for the timeline marker */
+  movementActionMeta(actionType: string | null): { icon: string; color: string; label: string } {
+    const map: Record<string, { icon: string; color: string; label: string }> = {
+      UPDATED:   { icon: 'edit_note',    color: '#3b82f6', label: 'Updated' },
+      FORWARD:   { icon: 'call_split',   color: '#dc2626', label: 'Routed' },
+      ROUTED:    { icon: 'call_split',   color: '#dc2626', label: 'Routed' },
+      CONFIRMED: { icon: 'check_circle', color: '#10b981', label: 'Confirmed' },
+      ASSIGNED:  { icon: 'person_add',   color: '#f59e0b', label: 'Assigned' },
+      CLOSED:    { icon: 'lock',         color: '#6b7280', label: 'Closed' },
+    };
+    return map[actionType ?? ''] ?? { icon: 'circle', color: '#9ca3af', label: actionType || 'Update' };
+  }
+
+  /** Human-readable label for a raw API field name (action, requester, customerInfoData, attachment[54], ...) */
+  movementFieldLabel(fieldName: string): string {
+    if (fieldName.startsWith('attachment[')) return 'Attachment';
+    const map: Record<string, string> = {
+      action: 'Action', requester: 'Requester', customerInfoData: 'Subjects / Customer Info',
+      currentDepartment: 'Department', status: 'Status', priority: 'Priority',
+    };
+    return map[fieldName] ?? fieldName;
+  }
+
+  /** Short, presentable rendering for a change's previous/current value — attachments and customerInfoData get special-cased */
+  movementChangeSummary(change: MovementChange): string {
+    if (change.changeType === 'ATTACHMENT_ADDED') return `Added ${change.currentValue}`;
+    if (change.fieldName === 'customerInfoData') {
+      const parse = (v: string | null) => (v ?? '').split(',').filter(p => !p.trim().startsWith('partyIndex') && p.split('=')[1]?.trim()).length;
+      const from = parse(change.previousValue);
+      const to = parse(change.currentValue);
+      return to > from ? `Added subject details (${to} field${to === 1 ? '' : 's'} set)` : 'Updated subject details';
+    }
+    const from = (change.previousValue ?? '').trim();
+    const to = (change.currentValue ?? '').trim();
+    if (!from && to) return `Set to "${to}"`;
+    if (from && !to) return `Cleared (was "${from}")`;
+    return `Changed from "${from}" to "${to}"`;
   }
 }

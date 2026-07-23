@@ -3,7 +3,16 @@
   <!-- ═══════════════ TOP ACTION BAR ═══════════════ -->
   <div class="cd-topbar">
     <div class="cd-topbar-left">
-      <h1 class="cd-case-number">CASE # {{ data.wo }}</h1>
+      <button class="back-btn" (click)="goBack()" matTooltip="Back to Cases">
+        <mat-icon>arrow_back</mat-icon>
+      </button>
+      <h1 class="cd-case-number">{{ caseNo }}</h1>
+      <ng-container *ngIf="confirmedDetail() as d">
+        <span class="priority-chip {{ priorityClass(d.priority) }}">
+          <mat-icon>flag</mat-icon> {{ priorityLabel(d.priority) }}
+        </span>
+        <span class="status-chip">{{ d.caseStatus }}</span>
+      </ng-container>
       <div class="cd-clipboard" *ngIf="clipboardItems.length > 0">
         <mat-icon>content_paste</mat-icon>
         <span>{{ clipboardItems.length }} items</span>
@@ -23,14 +32,38 @@
       <button class="cd-btn cd-btn-assign" (click)="openAssignDialog()">
         <mat-icon>person_add</mat-icon> Assign
       </button>
-      <button class="cd-btn cd-btn-save" (click)="saveChanges()" [disabled]="!hasUnsavedChanges">
-        <mat-icon>save</mat-icon> Save Changes
+      <button class="cd-btn cd-btn-assign" (click)="openRouteDialog()">
+        <mat-icon>call_split</mat-icon> Route to Dept
       </button>
-      <button class="cd-close" (click)="close()" matTooltip="Close">
-        <mat-icon>close</mat-icon>
+      <button class="cd-btn cd-btn-close" (click)="openCloseDialog()">
+        <mat-icon>task_alt</mat-icon> Close Case
+      </button>
+      <button class="cd-btn cd-btn-save" (click)="saveChanges()" [disabled]="!hasUnsavedChanges || saving()">
+        <mat-icon>save</mat-icon> {{ saving() ? 'Saving…' : 'Save Changes' }}
       </button>
     </div>
   </div>
+
+  <!-- ═══════════════ CASE TITLE HEADER — matches draft-detail's .dd-header ═══════════════ -->
+  <div class="dd-header" *ngIf="confirmedDetail() as d">
+    <div class="dd-header-main">
+      <h1 class="dd-title">{{ caseTitle }}</h1>
+      <p class="dd-meta">
+        <mat-icon>person_outline</mat-icon> From: {{ d.emailData?.sender || '—' }}
+        <span class="sep">·</span>
+        <mat-icon>schedule</mat-icon> Created: {{ formatDate(d.caseData.createdAt) }}
+        <span class="sep" *ngIf="d.caseData.updatedAt !== d.caseData.createdAt">·</span>
+        <mat-icon *ngIf="d.caseData.updatedAt !== d.caseData.createdAt">update</mat-icon>
+        <ng-container *ngIf="d.caseData.updatedAt !== d.caseData.createdAt">Updated: {{ formatDate(d.caseData.updatedAt) }}</ng-container>
+      </p>
+    </div>
+    <div class="dd-header-badges">
+      <span class="assigned-badge" *ngIf="d.assignedTo">
+        <mat-icon>person</mat-icon> {{ d.assignedTo }}
+      </span>
+    </div>
+  </div>
+
 
   <!-- ═══════════════ EMAIL COMPOSER OVERLAY ═══════════════ -->
   <div class="email-composer-overlay" *ngIf="showEmailComposer" (click)="closeEmailComposer()"></div>
@@ -40,7 +73,7 @@
         <div class="header-icon"><mat-icon>send</mat-icon></div>
         <div class="header-text">
           <h3>Send Email</h3>
-          <p>Case: {{ data.wo }} - {{ data.title }}</p>
+          <p>Case: {{ caseNo }} - {{ caseTitle }}</p>
         </div>
         <div class="header-templates">
           <button mat-button [matMenuTriggerFor]="templateMenu" class="template-btn">
@@ -156,7 +189,7 @@
         <div class="header-icon"><mat-icon>task_alt</mat-icon></div>
         <div class="header-text">
           <h3>Create TODO from Case</h3>
-          <p>Case: {{ data.wo }} - {{ data.title }}</p>
+          <p>Case: {{ caseNo }} - {{ caseTitle }}</p>
         </div>
         <button mat-icon-button (click)="closeTodoForm()" class="close-btn-todo"><mat-icon>close</mat-icon></button>
       </div>
@@ -328,62 +361,337 @@
     </div>
   </div>
 
+  <!-- ═══════════════ ROUTE TO DEPARTMENT DIALOG ═══════════════ -->
+  <div class="modal-overlay" *ngIf="showRouteDialog()" (click)="closeRouteDialog()"></div>
+  <div class="modal-card" *ngIf="showRouteDialog()" (click)="$event.stopPropagation()">
+    <div class="modal-head">
+      <div class="modal-icon-wrap indigo"><mat-icon>call_split</mat-icon></div>
+      <div class="modal-head-text">
+        <h3>Route to Department</h3>
+        <p>Move this case's ownership to another department</p>
+      </div>
+      <button class="modal-x" (click)="closeRouteDialog()"><mat-icon>close</mat-icon></button>
+    </div>
+
+    <div class="modal-body">
+      <div class="assign-dept-field">
+        <label class="assign-label">Destination Department</label>
+        <select class="assign-select" [(ngModel)]="routeDestinationDept">
+          <option value="">— {{ routeDepartmentsLoading() ? 'Loading…' : 'Select department' }} —</option>
+          <option *ngFor="let d of routeDepartments()" [value]="d.name">{{ d.name }}</option>
+        </select>
+      </div>
+
+      <div class="assign-dept-field">
+        <label class="assign-label">Remarks</label>
+        <textarea class="assign-select" rows="3" [(ngModel)]="routeRemarks" placeholder="Reason for routing (optional)"></textarea>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button class="mf-btn ghost" (click)="closeRouteDialog()">Cancel</button>
+      <button class="mf-btn indigo" (click)="submitRoute()" [disabled]="!routeDestinationDept || routeSubmitting()">
+        <mat-icon>call_split</mat-icon> {{ routeSubmitting() ? 'Routing…' : 'Route Case' }}
+      </button>
+    </div>
+  </div>
+
+  <!-- ═══════════════ CLOSE CASE DIALOG ═══════════════ -->
+  <div class="modal-overlay" *ngIf="showCloseDialog()" (click)="closeCloseDialog()"></div>
+  <div class="modal-card" *ngIf="showCloseDialog()" (click)="$event.stopPropagation()">
+    <div class="modal-head">
+      <div class="modal-icon-wrap indigo"><mat-icon>task_alt</mat-icon></div>
+      <div class="modal-head-text">
+        <h3>Close Case</h3>
+        <p>Mark this case as resolved and closed</p>
+      </div>
+      <button class="modal-x" (click)="closeCloseDialog()"><mat-icon>close</mat-icon></button>
+    </div>
+
+    <div class="modal-body">
+      <div class="assign-dept-field">
+        <label class="assign-label">Remarks</label>
+        <textarea class="assign-select" rows="3" [(ngModel)]="closeRemarks" placeholder="Resolution notes (optional)"></textarea>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button class="mf-btn ghost" (click)="closeCloseDialog()">Cancel</button>
+      <button class="mf-btn indigo" (click)="submitClose()" [disabled]="closingCase()">
+        <mat-icon>task_alt</mat-icon> {{ closingCase() ? 'Closing…' : 'Mark Resolved & Closed' }}
+      </button>
+    </div>
+  </div>
+
   <!-- ═══════════════ SPLIT BODY ═══════════════ -->
   <div class="cd-body">
 
     <!-- ───── LEFT: form column ───── -->
     <div class="cd-left">
-      <div class="wo-header">
-        <h2 class="wo-title">{{ data.title }}</h2>
-        <p class="wo-description">Monthly HVAC preventative maintenance, specifically for AC.</p>
+
+      <div class="empty-state" *ngIf="confirmedLoading()">
+        <mat-icon>hourglass_empty</mat-icon><p>Loading case…</p>
+      </div>
+      <div class="empty-state" *ngIf="confirmedError()">
+        <mat-icon>error_outline</mat-icon><p>{{ confirmedError() }}</p>
       </div>
 
-      <div class="status-section">
-        <div class="status-badge">
-          <mat-icon>circle</mat-icon>
-          <span>Open</span>
-          <mat-icon class="dropdown-icon">arrow_drop_down</mat-icon>
-        </div>
-      </div>
-
-      <!-- Editable single-value fields -->
-      <div class="cd-card">
-        <h3 class="cd-card-title"><mat-icon>description</mat-icon> Case Fields</h3>
-        <div class="info-section">
-          <div class="info-row" *ngFor="let f of fieldOrder">
-            <span class="info-label">{{ editableFields[f].label }}</span>
-            <div class="droppable-field"
-                 [class.drop-active]="editableFields[f].isEditing"
-                 [class.has-changes]="editableFields[f].hasChanges"
-                 (dragover)="onDragOver($event, editableFields[f])"
-                 (drop)="onDrop($event, editableFields[f])"
-                 (click)="onFieldClick(editableFields[f])">
-              <mat-icon class="field-icon">{{ fieldIcons[editableFields[f].id] }}</mat-icon>
-              <input *ngIf="editableFields[f].isEditing" type="text"
-                     [(ngModel)]="editableFields[f].value"
-                     (blur)="onFieldBlur(editableFields[f])"
-                     (change)="onFieldChange(editableFields[f])"
-                     class="field-input" [placeholder]="editableFields[f].label">
-              <span *ngIf="!editableFields[f].isEditing" class="field-value" [class.field-empty]="!editableFields[f].value">
-                {{ editableFields[f].value || 'Drop or click to add' }}
-              </span>
-              <mat-icon *ngIf="editableFields[f].hasChanges" class="changed-indicator">edit</mat-icon>
+      <ng-container *ngIf="confirmedDetail() as d">
+        <!-- Case Information card -->
+        <div class="cd-card">
+          <h3 class="cd-card-title"><mat-icon>info</mat-icon> Case Information</h3>
+          <div class="field-grid">
+            <div class="field-row">
+              <span class="field-label">Case No.</span>
+              <span class="field-value mono">{{ d.caseNo }}</span>
             </div>
+            <div class="field-row">
+              <span class="field-label">Status</span>
+              <span class="field-value"><span class="status-chip">{{ d.caseStatus }}</span></span>
+            </div>
+            <div class="field-row">
+              <span class="field-label">Priority</span>
+              <span class="field-value"><span class="priority-chip {{ priorityClass(d.priority) }}"><mat-icon>flag</mat-icon> {{ priorityLabel(d.priority) }}</span></span>
+            </div>
+            <div class="field-row" *ngIf="d.initiatorDepartment">
+              <span class="field-label">Initiator Dept.</span>
+              <span class="field-value"><span class="dept-chip">{{ d.initiatorDepartment }}</span></span>
+            </div>
+            <div class="field-row" *ngIf="d.currentDepartment">
+              <span class="field-label">Current Dept.</span>
+              <span class="field-value"><span class="dept-chip current">{{ d.currentDepartment }}</span></span>
+            </div>
+            <div class="field-row">
+              <span class="field-label">Assigned To</span>
+              <span class="field-value" [class.empty]="!d.assignedTo">{{ d.assignedTo || '— unassigned —' }}</span>
+            </div>
+            <div class="field-row">
+              <span class="field-label">Created</span>
+              <span class="field-value">{{ formatDate(d.caseData.createdAt) }}</span>
+            </div>
+            <div class="field-row">
+              <span class="field-label">Updated</span>
+              <span class="field-value">{{ formatDate(d.caseData.updatedAt) }}</span>
+            </div>
+            <div class="field-row field-row-full" *ngIf="d.tags && d.tags.length > 0">
+              <span class="field-label">Tags</span>
+              <div class="tags-wrap">
+                <span class="tag-chip" *ngFor="let tag of d.tags">{{ tag }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Confirmation readiness -->
+        <div class="cd-card readiness-card">
+          <h3 class="cd-card-title"><mat-icon>checklist</mat-icon> Field Readiness</h3>
+          <div class="readiness-pills">
+            <span class="readiness-pill" [class.ready]="requesterReady()">
+              <mat-icon>{{ requesterReady() ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon> Requester
+            </span>
+            <span class="readiness-pill" [class.ready]="selectedActionTypes().size > 0">
+              <mat-icon>{{ selectedActionTypes().size > 0 ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon> Action
+            </span>
+            <span class="readiness-pill" [class.ready]="subjectsReady()">
+              <mat-icon>{{ subjectsReady() ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon> Details
+            </span>
+          </div>
+        </div>
+      </ng-container>
+
+      <!-- Requester card -->
+      <div class="cd-card">
+        <h3 class="cd-card-title"><mat-icon>badge</mat-icon> Requester</h3>
+        <div class="req-grid">
+          <div class="req-field">
+            <label>Name</label>
+            <input class="req-input" [class.drag-over]="draggingOver === 'req-name'"
+                   [ngModel]="requester().name" (ngModelChange)="updateRequesterField('name', $event)"
+                   (dragover)="onDragOver($event, 'req-name')" (dragleave)="onDragLeave()"
+                   (drop)="onDropOnRequester($event, 'name')" placeholder="Drop or type name" />
+          </div>
+          <div class="req-field">
+            <label>Designation</label>
+            <input class="req-input" [class.drag-over]="draggingOver === 'req-designation'"
+                   [ngModel]="requester().designation" (ngModelChange)="updateRequesterField('designation', $event)"
+                   (dragover)="onDragOver($event, 'req-designation')" (dragleave)="onDragLeave()"
+                   (drop)="onDropOnRequester($event, 'designation')" placeholder="e.g. Inspector" />
+          </div>
+          <div class="req-field req-field-full">
+            <label>Agency / Circle</label>
+            <input class="req-input" [class.drag-over]="draggingOver === 'req-agency'"
+                   [ngModel]="requester().agency" (ngModelChange)="updateRequesterField('agency', $event)"
+                   (dragover)="onDragOver($event, 'req-agency')" (dragleave)="onDragLeave()"
+                   (drop)="onDropOnRequester($event, 'agency')" placeholder="e.g. FIA AHT Circle Karachi" />
+          </div>
+          <div class="req-field">
+            <label>Reference No.</label>
+            <input class="req-input" [class.drag-over]="draggingOver === 'req-ref'"
+                   [ngModel]="requester().referenceNo" (ngModelChange)="updateRequesterField('referenceNo', $event)"
+                   (dragover)="onDragOver($event, 'req-ref')" (dragleave)="onDragLeave()"
+                   (drop)="onDropOnRequester($event, 'referenceNo')" placeholder="Letter #" />
+          </div>
+          <div class="req-field">
+            <label>Reference Date</label>
+            <input class="req-input" [class.drag-over]="draggingOver === 'req-refdate'"
+                   [ngModel]="requester().referenceDate" (ngModelChange)="updateRequesterField('referenceDate', $event)"
+                   (dragover)="onDragOver($event, 'req-refdate')" (dragleave)="onDragLeave()"
+                   (drop)="onDropOnRequester($event, 'referenceDate')" placeholder="e.g. 2026-07-16" />
           </div>
         </div>
       </div>
 
-      <!-- Multi-Value Identifiers (FRS Ref 6) -->
+      <!-- Action Type card -->
       <div class="cd-card">
-        <h3 class="cd-card-title"><mat-icon>fingerprint</mat-icon> Multi-Value Identifiers</h3>
-        <p class="identifiers-hint">Drag extracted text here, or paste multiple lines. Tabular data is auto-split into rows.</p>
+        <h3 class="cd-card-title"><mat-icon>gavel</mat-icon> Action Requested</h3>
+        <div class="action-chips">
+          @for (opt of actionTypeOptions; track opt.value) {
+            <button class="action-chip" [class.selected]="selectedActionTypes().has(opt.value)"
+                    (click)="toggleActionType(opt.value)">
+              @if (selectedActionTypes().has(opt.value)) { <mat-icon>check</mat-icon> }
+              {{ opt.label }}
+            </button>
+          }
+        </div>
+        @if (selectedActionTypes().has('OTHER')) {
+          <textarea class="req-input action-other-input" rows="2"
+                    [value]="otherActionDescription()"
+                    (input)="updateOtherActionDescription($any($event.target).value)"
+                    placeholder="Describe the requested action"></textarea>
+        }
+      </div>
 
-        <app-identifier-table type="cnic" label="CNIC / Identity Numbers" icon="fingerprint"
-          [rows]="cnicRows" (rowsChange)="onCnicRowsChange($event)"></app-identifier-table>
-        <app-identifier-table type="mobile" label="Mobile Numbers" icon="phone_iphone"
-          [rows]="mobileRows" (rowsChange)="onMobileRowsChange($event)"></app-identifier-table>
-        <app-identifier-table type="account" label="Account Numbers" icon="account_balance"
-          [rows]="accountRows" (rowsChange)="onAccountRowsChange($event)"></app-identifier-table>
+      <!-- Subjects card -->
+      <div class="cd-card">
+        <div class="id-table-header">
+          <h3 class="cd-card-title"><mat-icon>groups</mat-icon> Details</h3>
+          <div class="header-actions">
+            <button class="insert-tray-trigger" (click)="openInsertMenu('new-subject')"
+                    [class.active]="insertMenuFor === 'new-subject'" matTooltip="Insert from Tray">
+              <mat-icon>inventory_2</mat-icon>
+              @if (trayItems().length > 0) { <span class="tray-badge">{{ trayItems().length }}</span> }
+            </button>
+            <button class="add-row-btn" (click)="addSubject()">
+              <mat-icon>add</mat-icon> Add Detail
+            </button>
+
+            @if (insertMenuFor === 'new-subject') {
+              <div class="insert-tray-menu">
+                <div class="itm-header">
+                  <span>Insert from Tray → New Detail</span>
+                  @if (selectedTrayCount() > 0) {
+                    <button class="itm-batch-btn" (click)="insertCheckedTrayItemsOntoSubject('new')">
+                      Insert {{ selectedTrayCount() }} checked
+                    </button>
+                  }
+                </div>
+                @if (trayItems().length === 0) {
+                  <div class="itm-empty">Tray is empty</div>
+                } @else {
+                  <div class="itm-list">
+                    @for (item of trayItems(); track item.id) {
+                      <button class="itm-row" [class.used]="item.used" (click)="insertTrayItemOntoSubject('new', item)">
+                        <span class="itm-text">{{ item.text }}</span>
+                        <span class="itm-source">{{ item.source }}</span>
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        </div>
+
+        @if (subjects().length === 0) {
+          <div class="id-dropzone" [class.drag-over]="draggingOver === 'new-subject'"
+               (dragover)="onDragOver($event, 'new-subject')" (dragleave)="onDragLeave()"
+               (drop)="onDropOnSubject($event, 'new')">
+            <div class="id-empty">
+              <mat-icon>groups</mat-icon>
+              <p>Drop a name, CNIC, phone or account here to create the first detail, or click <strong>Add Detail</strong></p>
+            </div>
+          </div>
+        }
+
+        @for (subj of subjects(); track subj.id) {
+          <div class="subject-card" [class.drag-over]="draggingOver === subj.id"
+               (dragover)="onDragOver($event, subj.id)" (dragleave)="onDragLeave()"
+               (drop)="onDropOnSubject($event, subj.id)">
+            <div class="subject-card-header">
+              <span class="subj-index-label">Detail {{ $index + 1 }}{{ subj.name ? ' — ' + subj.name : '' }}</span>
+              <button class="insert-tray-trigger small" (click)="openInsertMenu(subj.id)"
+                      [class.active]="insertMenuFor === subj.id" matTooltip="Insert from Tray">
+                <mat-icon>inventory_2</mat-icon>
+              </button>
+              <button class="del-btn" (click)="removeSubject(subj.id)" matTooltip="Remove detail">
+                <mat-icon>close</mat-icon>
+              </button>
+
+              @if (insertMenuFor === subj.id) {
+                <div class="insert-tray-menu">
+                  <div class="itm-header">
+                    <span>Insert from Tray</span>
+                    @if (selectedTrayCount() > 0) {
+                      <button class="itm-batch-btn" (click)="insertCheckedTrayItemsOntoSubject(subj.id)">
+                        Insert {{ selectedTrayCount() }} checked
+                      </button>
+                    }
+                  </div>
+                  @if (trayItems().length === 0) {
+                    <div class="itm-empty">Tray is empty</div>
+                  } @else {
+                    <div class="itm-list">
+                      @for (item of trayItems(); track item.id) {
+                        <button class="itm-row" [class.used]="item.used" (click)="insertTrayItemOntoSubject(subj.id, item)">
+                          <span class="itm-text">{{ item.text }}</span>
+                          <span class="itm-source">{{ item.source }}</span>
+                        </button>
+                      }
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+
+            <div class="subject-card-body">
+              <div class="subj-field">
+                <label><mat-icon>person</mat-icon> Name</label>
+                <input class="subj-input" [ngModel]="subj.name"
+                       (ngModelChange)="updateSubjectField(subj.id, 'name', $event)"
+                       placeholder="Full name" />
+              </div>
+
+              <div class="subj-field">
+                <label><mat-icon>fingerprint</mat-icon> CNIC</label>
+                <input class="subj-input" [ngModel]="subj.cnic"
+                       (ngModelChange)="updateSubjectField(subj.id, 'cnic', $event)"
+                       placeholder="XXXXX-XXXXXXX-X" />
+              </div>
+
+              <div class="subj-field">
+                <label><mat-icon>phone_iphone</mat-icon> Contact Numbers</label>
+                <div class="chip-row">
+                  @for (c of subj.contacts; track c) {
+                    <span class="value-chip">{{ c }} <button (click)="removeChip(subj.id, 'contacts', c)"><mat-icon>close</mat-icon></button></span>
+                  }
+                  <input class="chip-add-input" placeholder="+ add"
+                         (keyup.enter)="addChip(subj.id, 'contacts', $any($event.target).value); $any($event.target).value=''" />
+                </div>
+              </div>
+
+              <div class="subj-field">
+                <label><mat-icon>account_balance</mat-icon> Account Numbers</label>
+                <div class="chip-row">
+                  @for (a of subj.accounts; track a) {
+                    <span class="value-chip">{{ a }} <button (click)="removeChip(subj.id, 'accounts', a)"><mat-icon>close</mat-icon></button></span>
+                  }
+                  <input class="chip-add-input" placeholder="+ add"
+                         (keyup.enter)="addChip(subj.id, 'accounts', $any($event.target).value); $any($event.target).value=''" />
+                </div>
+              </div>
+            </div>
+          </div>
+        }
       </div>
 
       <!-- Assigned member -->
@@ -402,7 +710,7 @@
 
     <!-- ───── RIGHT: tabbed panel ───── -->
     <div class="cd-right">
-      <mat-tab-group class="cd-tabs">
+      <mat-tab-group class="cd-tabs" (selectedIndexChange)="onCdTabChange($event)">
 
         <!-- Activity -->
         <mat-tab label="Activity">
@@ -497,123 +805,135 @@
           </div>
         </mat-tab>
 
-        <!-- Files -->
+        <!-- Files (real API: GET /cases/attachments/{caseNo}) -->
         <mat-tab label="Files">
           <div class="tab-content">
-            <!-- Capacity bar -->
-            <div class="cap-bar">
-              <div class="cap-label">
-                <mat-icon>folder</mat-icon>
-                <span>{{ totalFileSizeLabel }} used of 30 MB</span>
-              </div>
-              <div class="cap-track">
-                <div class="cap-fill" [style.width]="(totalFileSizeBytes / (30*1024*1024) * 100) + '%'"
-                     [class.cap-warn]="totalFileSizeBytes > 25*1024*1024"
-                     [class.cap-full]="totalFileSizeBytes >= 30*1024*1024"></div>
-              </div>
-              <span class="cap-remain">{{ remainingCapacityLabel }} remaining</span>
-            </div>
-
             <div class="tab-header">
-              <h3>ATTACHMENTS <span class="file-count">{{ visibleFiles.length }}</span></h3>
+              <h3>ATTACHMENTS <span class="file-count">{{ attachments().length }}</span></h3>
               <div class="tab-actions">
-                <button class="upload-btn" (click)="uploadFile()"
-                        [disabled]="totalFileSizeBytes >= MAX_TOTAL_BYTES">
+                <button class="upload-btn" (click)="triggerAttachmentUpload()">
                   <mat-icon>upload</mat-icon> Upload
                 </button>
               </div>
             </div>
 
             <div class="task-content-wrapper">
-              <div class="task-main-section" [class.with-panel]="showAttachmentViewer">
+              <div class="task-main-section" [class.with-panel]="selectedAttachmentApi()">
 
-                <div class="file-list" *ngIf="!showAttachmentViewer && visibleFiles.length > 0">
-                  <div class="file-item" *ngFor="let file of visibleFiles">
-                    <!-- Click on file row → open viewer -->
-                    <div class="file-row-main" (click)="openAttachmentViewer(file)">
-                      <mat-icon class="file-icon file-type-{{ file.type }}">{{ getFileIcon(file.type) }}</mat-icon>
+                <div class="empty-state" *ngIf="attachmentsLoading()">
+                  <mat-icon>hourglass_empty</mat-icon><p>Loading attachments…</p>
+                </div>
+
+                <div class="file-list" *ngIf="!attachmentsLoading() && !selectedAttachmentApi() && attachments().length > 0">
+                  <div class="file-item" *ngFor="let att of attachments()">
+                    <div class="file-row-main" (click)="selectAttachmentApi(att)">
+                      <mat-icon class="file-icon">{{ getApiFileIcon(att) }}</mat-icon>
                       <div class="file-info">
-                        <div class="file-name">{{ file.name }}</div>
-                        <div class="file-meta">
-                          {{ file.size }} · {{ file.uploadedBy }} · {{ file.date }}
-                        </div>
+                        <div class="file-name">{{ getApiFileName(att) }}</div>
+                        <div class="file-meta" *ngIf="att.sizeBytes">{{ formatBytes(att.sizeBytes) }}</div>
                       </div>
                       <mat-icon class="view-icon">chevron_right</mat-icon>
-                    </div>
-
-                    <!-- File footer: visibility chip + OCR button -->
-                    <div class="file-row-footer">
-                      <!-- Visibility chip — only CMU Admin sees the toggle -->
-                      <button
-                        class="vis-chip"
-                        [class.vis-shared]="file.visibility === 'shared'"
-                        [class.vis-internal]="file.visibility === 'internal'"
-                        [class.vis-clickable]="isCmuAdmin"
-                        (click)="isCmuAdmin && toggleVisibility(file)"
-                        [matTooltip]="isCmuAdmin ? (file.visibility === 'shared' ? 'Click to mark Internal' : 'Click to mark Shared') : (file.visibility === 'internal' ? 'Internal — restricted access' : 'Shared with all')"
-                      >
-                        <mat-icon>{{ file.visibility === 'shared' ? 'public' : 'lock' }}</mat-icon>
-                        {{ file.visibility === 'shared' ? 'Shared' : 'Internal' }}
-                      </button>
-
-                      <!-- OCR status + trigger -->
-                      <button
-                        class="ocr-btn"
-                        [class.ocr-processing]="file.ocrStatus === 'processing' || file.ocrStatus === 'queued'"
-                        [class.ocr-done]="file.ocrStatus === 'completed'"
-                        [disabled]="file.ocrStatus === 'processing' || file.ocrStatus === 'queued'"
-                        (click)="requestOcrForFile(file, $event)"
-                        [matTooltip]="'OCR: ' + file.ocrStatus"
-                      >
-                        <mat-icon [class.spin]="file.ocrStatus === 'processing'">{{ getOcrBtnIcon(file.ocrStatus) }}</mat-icon>
-                        {{ getOcrBtnLabel(file.ocrStatus) }}
-                      </button>
                     </div>
                   </div>
                 </div>
 
-                <div class="attachment-viewer" *ngIf="showAttachmentViewer && selectedAttachment">
+                <div class="attachment-viewer" *ngIf="selectedAttachmentApi() as att">
                   <div class="viewer-header">
                     <div class="viewer-title">
-                      <mat-icon>{{ selectedAttachment.type === 'email' ? 'email' : 'description' }}</mat-icon>
-                      <h4>{{ selectedAttachment.name }}</h4>
+                      <mat-icon>{{ getApiFileIcon(att) }}</mat-icon>
+                      <h4>{{ getApiFileName(att) }}</h4>
                     </div>
-                    <button mat-icon-button (click)="closeAttachmentViewer()"><mat-icon>close</mat-icon></button>
+                    <button mat-icon-button (click)="closeAttachmentViewerApi()"><mat-icon>close</mat-icon></button>
                   </div>
 
-                  <mat-tab-group [(selectedIndex)]="attachmentViewerTab" class="viewer-tabs">
+                  <mat-tab-group [selectedIndex]="activeViewerTab === 'preview' ? 0 : 1" class="viewer-tabs">
                     <mat-tab label="Preview">
-                      <div class="viewer-content" (mouseup)="onTextSelected()">
-                        <div *ngIf="selectedAttachment.type === 'email' && selectedAttachment.content" class="email-viewer">
-                          <pre class="email-content">{{ selectedAttachment.content }}</pre>
+                      <div class="viewer-content">
+                        <div class="empty-state" *ngIf="previewLoading()">
+                          <mat-icon>hourglass_empty</mat-icon><p>Loading preview…</p>
                         </div>
-                        <div *ngIf="selectedAttachment.type === 'pdf' && selectedAttachment.url" class="pdf-viewer">
-                          <iframe [src]="getSafeUrl(selectedAttachment.url)" class="pdf-frame"></iframe>
+                        <div class="empty-state" *ngIf="previewError()">
+                          <mat-icon>error_outline</mat-icon><p>{{ previewError() }}</p>
                         </div>
-                        <div *ngIf="selectedAttachment.type === 'image' && selectedAttachment.url" class="image-viewer">
-                          <img [src]="selectedAttachment.url" [alt]="selectedAttachment.name" class="preview-image">
+                        <div *ngIf="!previewLoading() && !previewError() && getRenderMode() === 'pdf' && previewBlobUrl() as url" class="pdf-viewer">
+                          <iframe [src]="url" class="pdf-frame"></iframe>
+                        </div>
+                        <div *ngIf="!previewLoading() && !previewError() && getRenderMode() === 'image' && previewBlobUrl() as url" class="image-viewer">
+                          <img [src]="url" [alt]="getApiFileName(att)" class="preview-image">
+                        </div>
+                        <div *ngIf="!previewLoading() && !previewError() && getRenderMode() === 'other'" class="empty-state">
+                          <mat-icon>insert_drive_file</mat-icon><p>No inline preview for this file type</p>
                         </div>
                       </div>
                     </mat-tab>
 
-                    <mat-tab label="Text" *ngIf="selectedAttachment.extractedText">
-                      <div class="viewer-content" (mouseup)="onTextSelected()">
-                        <div class="extracted-hint" *ngIf="!selectedText">
-                          <mat-icon>info_outline</mat-icon>
-                          Select any text (including multiple lines or a table) then drag it into a field.
-                        </div>
+                    <mat-tab label="Text" *ngIf="att.extractedText">
+                      <div class="viewer-content" (mouseup)="onSelectableMouseUp($event, 'attachment:' + att.attachmentId)">
                         <pre class="extracted-text"
-                             [class.has-selection]="selectedText"
-                             [attr.draggable]="selectedText ? true : null"
-                             (dragstart)="onExtractedDragStart($event)"
-                             (dragend)="onDragEnd()">{{ selectedAttachment.extractedText }}</pre>
+                             [attr.draggable]="true"
+                             (dragstart)="onDragStart($event, att.extractedText)"
+                             [innerHTML]="highlightedHtml(att.extractedText)"></pre>
                       </div>
                     </mat-tab>
                   </mat-tab-group>
                 </div>
 
-                <div class="empty-state" *ngIf="!showAttachmentViewer && files.length === 0">
+                <div class="empty-state" *ngIf="!attachmentsLoading() && !selectedAttachmentApi() && attachments().length === 0">
                   <mat-icon>folder_open</mat-icon><p>No files attached yet</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </mat-tab>
+
+        <!-- History (real API: GET /cases/movement/{caseNo}) -->
+        <mat-tab label="History">
+          <div class="tab-content">
+            <div class="tab-header"><h3>ROUTING &amp; UPDATE HISTORY</h3></div>
+
+            <div class="empty-state" *ngIf="movementLoading()">
+              <mat-icon>hourglass_empty</mat-icon><p>Loading history…</p>
+            </div>
+            <div class="empty-state" *ngIf="movementError()">
+              <mat-icon>error_outline</mat-icon><p>{{ movementError() }}</p>
+            </div>
+            <div class="empty-state" *ngIf="!movementLoading() && !movementError() && movementHistory().length === 0">
+              <mat-icon>history</mat-icon><p>No history yet</p>
+            </div>
+
+            <div class="movement-timeline" *ngIf="!movementLoading() && movementHistory().length > 0">
+              <div class="movement-entry" *ngFor="let m of movementHistory()">
+                <div class="movement-marker" [style.background]="movementActionMeta(m.actionType).color">
+                  <mat-icon>{{ movementActionMeta(m.actionType).icon }}</mat-icon>
+                </div>
+                <div class="movement-line"></div>
+
+                <div class="movement-card">
+                  <div class="movement-card-head">
+                    <span class="movement-action-badge" [style.background]="movementActionMeta(m.actionType).color">
+                      {{ movementActionMeta(m.actionType).label }}
+                    </span>
+                    <span class="movement-dept-flow" *ngIf="m.fromDepartment || m.toDepartment">
+                      {{ m.fromDepartment || '—' }} <mat-icon>arrow_forward</mat-icon> {{ m.toDepartment || '—' }}
+                    </span>
+                    <span class="movement-timestamp">{{ formatMovementDate(m.createdAt) }}</span>
+                  </div>
+
+                  <div class="movement-by">
+                    <mat-icon>person</mat-icon> {{ m.performedBy || 'System' }}
+                    <span *ngIf="m.assignee"> · assigned to {{ m.assignee }}</span>
+                  </div>
+
+                  <div class="movement-remarks" *ngIf="m.remarks">
+                    <mat-icon>chat_bubble_outline</mat-icon> {{ m.remarks }}
+                  </div>
+
+                  <div class="movement-changes" *ngIf="m.changes?.length">
+                    <div class="movement-change-row" *ngFor="let c of m.changes">
+                      <span class="mc-field">{{ movementFieldLabel(c.fieldName) }}</span>
+                      <span class="mc-summary">{{ movementChangeSummary(c) }}</span>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -622,6 +942,7 @@
 
       </mat-tab-group>
     </div>
+
 
   </div>
 
@@ -635,5 +956,101 @@
       <mat-icon>playlist_add</mat-icon>
     </button>
   </div>
+
+  <!-- ═══ Floating "+ Add to Tray" button ═══ -->
+  @if (selectionFab(); as fab) {
+    <button class="selection-fab"
+            [style.left.px]="fab.x"
+            [style.top.px]="fab.y"
+            (click)="addSelectionToTray()">
+      <mat-icon>add</mat-icon> Add to Tray
+    </button>
+  }
+
+  <!-- ═══ Selection Tray ═══ -->
+  @if (!trayOpen()) {
+    <button class="tray-pill" (click)="toggleTray()" [class.has-items]="trayItems().length > 0">
+      <mat-icon>inventory_2</mat-icon>
+      @if (trayItems().length > 0) { <span class="tray-pill-count">{{ trayItems().length }}</span> }
+    </button>
+  }
+
+  @if (trayOpen()) {
+    <div class="tray-panel">
+      <div class="tray-header">
+        <div class="tray-header-left">
+          @if (trayItems().length > 0) {
+            <button class="tray-select-all" (click)="toggleSelectAllTray()" matTooltip="Select all">
+              <mat-icon>{{ isAllTraySelected() ? 'check_box' : 'check_box_outline_blank' }}</mat-icon>
+            </button>
+          }
+          <mat-icon class="tray-icon">inventory_2</mat-icon>
+          <span class="tray-title">Selection Tray</span>
+          <span class="tray-count">{{ trayItems().length }}</span>
+        </div>
+        <div class="tray-header-right">
+          @if (trayItems().length > 0) {
+            <button class="tray-clear-btn" (click)="clearTray()" matTooltip="Clear all">
+              <mat-icon>delete_sweep</mat-icon>
+            </button>
+          }
+          <button class="tray-collapse-btn" (click)="toggleTray()" matTooltip="Collapse">
+            <mat-icon>expand_more</mat-icon>
+          </button>
+        </div>
+      </div>
+
+      @if (selectedTrayCount() > 0) {
+        <div class="tray-batch-bar" draggable="true" (dragstart)="onTrayBatchDragStart($event)">
+          <mat-icon>drag_indicator</mat-icon>
+          <span>Drag {{ selectedTrayCount() }} checked item(s) to a field</span>
+        </div>
+      }
+
+      <div class="tray-body">
+        @if (trayItems().length === 0) {
+          <div class="tray-empty">
+            <mat-icon>text_select_start</mat-icon>
+            <p>Select text in the email or an attachment, then click <strong>+ Add to Tray</strong> to collect it here.</p>
+          </div>
+        } @else {
+          @for (item of trayItems(); track item.id) {
+            <div class="tray-item" [class.selected]="item.selected" [class.used]="item.used"
+                 draggable="true" (dragstart)="onTrayItemDragStart($event, item)">
+              <button class="ti-check" (click)="toggleTrayItemSelected(item.id)">
+                <mat-icon>{{ item.selected ? 'check_box' : 'check_box_outline_blank' }}</mat-icon>
+              </button>
+              <mat-icon class="ti-drag-handle">drag_indicator</mat-icon>
+
+              @if (editingTrayId === item.id) {
+                <input class="ti-edit-input" [(ngModel)]="editingTrayText"
+                       (keyup.enter)="saveEditTrayItem(item.id)" (click)="$event.stopPropagation()" />
+                <button class="ti-action-btn" (click)="saveEditTrayItem(item.id); $event.stopPropagation()" matTooltip="Save">
+                  <mat-icon>check</mat-icon>
+                </button>
+                <button class="ti-action-btn" (click)="cancelEditTrayItem(); $event.stopPropagation()" matTooltip="Cancel">
+                  <mat-icon>close</mat-icon>
+                </button>
+              } @else {
+                <div class="ti-content">
+                  <span class="ti-text" [matTooltip]="item.text">{{ item.text }}</span>
+                  <span class="ti-source">
+                    @if (item.used) { <mat-icon class="ti-used-icon" matTooltip="Already inserted">check_circle</mat-icon> }
+                    {{ item.source }}
+                  </span>
+                </div>
+                <button class="ti-action-btn" (click)="startEditTrayItem(item, $event)" matTooltip="Edit">
+                  <mat-icon>edit</mat-icon>
+                </button>
+                <button class="ti-action-btn danger" (click)="removeTrayItem(item.id); $event.stopPropagation()" matTooltip="Remove">
+                  <mat-icon>close</mat-icon>
+                </button>
+              }
+            </div>
+          }
+        }
+      </div>
+    </div>
+  }
 
 </div>
