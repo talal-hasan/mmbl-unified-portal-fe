@@ -2,7 +2,10 @@
   height: 100vh;
   display: flex;
   flex-direction: column;
-  background: #F5F5F5;
+  background:
+    radial-gradient(circle, rgba(225, 29, 72, 0.06) 1px, transparent 1px),
+    linear-gradient(160deg, #FAFAFA 0%, #F6F4F5 55%, #F5EEF0 100%);
+  background-size: 22px 22px, 100% 100%;
   overflow: hidden;
 }
 

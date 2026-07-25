@@ -2,7 +2,7 @@ import { Injectable, inject, signal, computed } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
 import { debounceTime, distinctUntilChanged, switchMap, catchError } from 'rxjs/operators';
-import { Subject, of } from 'rxjs';
+import { Subject, of, Subscription } from 'rxjs';
 
 // ── API shapes (from actual response) ────────────────────────────────────────
 export interface DraftCaseApi {
@@ -106,7 +106,10 @@ export class DraftQueueService {
   }
 
   // ── Load ───────────────────────────────────────────────────────────────────
+  private loadSub?: Subscription;
+
   load(): void {
+    this.loadSub?.unsubscribe(); // cancel any in-flight request so overlapping calls can't race/clobber each other
     this.loading.set(true);
     this.error.set(null);
     const p = this.params();
@@ -118,7 +121,7 @@ export class DraftQueueService {
       .set('sort',      p.sort)
       .set('sortOrder', p.sortOrder);
 
-    this.http
+    this.loadSub = this.http
       .get<DraftListResponse>(`${this.base}/case-management/cases`, { params })
       .pipe(catchError(err => {
         this.error.set(err.message ?? 'Failed to load draft cases');

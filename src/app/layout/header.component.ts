@@ -89,8 +89,16 @@ export class HeaderComponent implements AfterViewInit, OnDestroy {
   ngOnDestroy(): void { this.routerSub?.unsubscribe(); }
 
   isActive(item: NavItem): boolean {
-    const tree = this.router.createUrlTree([item.path], { queryParams: item.queryParams ?? {} });
-    return this.router.isActive(tree, { paths: 'exact', queryParams: 'exact', fragment: 'ignored', matrixParams: 'ignored' });
+    const [path, queryString] = this.currentPath().split('?');
+    if (path !== item.path) return false;
+
+    const currentParams = new URLSearchParams(queryString ?? '');
+    const wantedParams = item.queryParams ?? {};
+    const wantedKeys = Object.keys(wantedParams);
+
+    // Must match exactly: same keys present, same values, nothing extra.
+    if ([...currentParams.keys()].length !== wantedKeys.length) return false;
+    return wantedKeys.every(k => currentParams.get(k) === wantedParams[k]);
   }
 
   onNavClick(item: NavItem): void { /* router handles navigation */ }

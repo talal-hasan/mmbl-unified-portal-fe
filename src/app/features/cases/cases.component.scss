@@ -44,7 +44,7 @@ $shadow-xl: 0 20px 25px rgba(0, 0, 0, 0.12);
       padding: 8px;
       padding-inline-start: 12px;
       box-shadow: $shadow-sm;
-      border: 2px solid $accent-black;
+      border: 1px solid #EAEAEA;
       display: flex;
       align-items: center;
       gap: 16px;
@@ -1243,6 +1243,7 @@ $shadow-xl: 0 20px 25px rgba(0, 0, 0, 0.12);
 .cases-dashboard-container {
   height: 100%;
   min-height: 0;
+  background: transparent;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1270,4 +1271,9 @@ $shadow-xl: 0 20px 25px rgba(0, 0, 0, 0.12);
 
 .load-more-bar {
   flex-shrink: 0;
+}
+
+// ── Workspace context line ───────────────────────────────────────────────────
+.workspace-context {
+  font-size: 12px; color: #9CA3AF; margin: 0 0 10px; padding: 0 4px;
 }

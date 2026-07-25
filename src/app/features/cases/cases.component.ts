@@ -363,10 +363,11 @@ export class CasesComponent implements OnInit, AfterViewInit, OnDestroy {
 
   getPriorityColor(priority: string): string {
     switch (priority) {
-      case 'High': return '#000000';
-      case 'Medium': return '#6b7280';
-      case 'Low': return '#ffffff';
-      default: return '#6b7280';
+      case 'Critical': return '#B91C1C';
+      case 'High': return '#B45309';
+      case 'Medium': return '#1D4ED8';
+      case 'Low': return '#6b7280';
+      default: return '#1D4ED8';
     }
   }
 

@@ -24,6 +24,7 @@ import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatNativeDateModule } from '@angular/material/core';
 
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { IdentifierParserService, ClassifiedType } from './identifier-parser.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { environment } from '../../../../environments/environment';
@@ -32,7 +33,7 @@ import { environment } from '../../../../environments/environment';
 import { Subject as LeaSubjectRow, TrayItem, LEA_ACTION_TYPES } from '../../draft-queue/draft-detail/draft-detail';
 import {
   DraftDetailService, AttachmentItem, LeaRequester,
-  UpdateCustomerInfo, UpdateCasePayload, UpdateCaseAttachment, DraftDetailData,
+  UpdateCustomerInfo, UpdateCasePayload, UpdateCaseAttachment, DraftDetailData, CaseCategory, CaseSubcategory,
 } from '../../draft-queue/draft-detail/draft-detail.service';
 
 type RequesterField = keyof LeaRequester;
@@ -88,12 +89,6 @@ export interface RoutePayload {
   performedBy?: string;
 }
 
-
-interface ChecklistItem {
-  id: string;
-  name: string;
-  completed: boolean;
-}
 
 interface ActivityEntry {
   id: string;
@@ -207,6 +202,7 @@ interface ActivityEntry {
     MatDatepickerModule,
     MatNativeDateModule,
     MatButtonToggleModule,
+    MatProgressSpinnerModule,
   ],
   templateUrl: './case-details.html',
   styleUrl: './case-details.scss',
@@ -233,6 +229,32 @@ export class CaseDetails implements OnInit {
   otherActionDescription = signal('');
   subjects = signal<LeaSubjectRow[]>([]);
   draggingOver: string | null = null;
+
+  // ── Case Category → Subcategory (real endpoints) ────────────────────────────
+  readonly categories        = this.draftSvc.categories;
+  readonly categoriesLoading = this.draftSvc.categoriesLoading;
+  readonly subcategories        = this.draftSvc.subcategories;
+  readonly subcategoriesLoading = this.draftSvc.subcategoriesLoading;
+  selectedCategoryId    = signal<number | null>(null);
+  selectedSubcategoryId = signal<number | null>(null);
+  readonly tatValue = computed(() => {
+    const id = this.selectedSubcategoryId();
+    return this.subcategories().find(s => s.id === id)?.tat ?? null;
+  });
+
+  onCategoryChange(value: string): void {
+    const id = value ? Number(value) : null;
+    this.selectedCategoryId.set(id);
+    this.selectedSubcategoryId.set(null);
+    this.draftSvc.subcategories.set([]);
+    this.hasUnsavedChanges = true;
+    if (id != null) this.draftSvc.loadSubcategories(id).subscribe();
+  }
+
+  onSubcategoryChange(value: string): void {
+    this.selectedSubcategoryId.set(value ? Number(value) : null);
+    this.hasUnsavedChanges = true;
+  }
 
   readonly requesterReady = computed(() => this.requester().name.trim().length > 0);
   readonly subjectsReady = computed(() =>
@@ -436,10 +458,7 @@ Serial: TRN-2025-001`
     }
   ];
 
-  // Checklist
-  checklists: ChecklistItem[] = [];
-  showChecklistPanel = false;
-  selectedChecklistTemplate = '';
+  // (Checklist removed)
 
   // Attachment Viewer
   showAttachmentViewer = false;
@@ -841,6 +860,7 @@ Serial: TRN-2025-001`
   ngOnInit() {
     this.caseNo = this.route.snapshot.paramMap.get('caseNo') ?? '';
     this.loadConfirmedDetail();
+    this.draftSvc.loadCategories().subscribe();
 
     // Existing initialization...
 
@@ -914,30 +934,6 @@ Serial: TRN-2025-001`
   close() { this.goBack(); }
 
   startTimer() { this.snackBar.open('Timer started', 'Close', { duration: 2000 }); }
-
-  // Checklist Methods
-  openNewChecklist() { this.showChecklistPanel = true; }
-  closeChecklistPanel() {
-    this.showChecklistPanel = false;
-    this.selectedChecklistTemplate = '';
-  }
-  selectChecklistTemplate(template: string) { this.selectedChecklistTemplate = template; }
-  createChecklist() {
-    if (this.selectedChecklistTemplate) {
-      const newItems: ChecklistItem[] = [
-        { id: '1', name: 'Inspect air filters', completed: false },
-        { id: '2', name: 'Check refrigerant levels', completed: false },
-        { id: '3', name: 'Test condenser fan', completed: false }
-      ];
-      this.checklists.push(...newItems);
-      this.closeChecklistPanel();
-      this.snackBar.open('Checklist created', 'Close', { duration: 2000 });
-    }
-  }
-
-  onChecklistChange() {
-    this.hasUnsavedChanges = true;
-  }
 
   // ── Computed helpers ──────────────────────────────────────────────────────
 
@@ -1246,17 +1242,68 @@ Serial: TRN-2025-001`
     return this.sanitizer.bypassSecurityTrustResourceUrl(url);
   }
 
-  // ── Right-panel tab lazy-loading (Activity=0, Checklist=1, Files=2, History=3) ──
+  // ── Right-panel tab lazy-loading (Linked Cases=0, History=1, Files=2) ──
   onCdTabChange(index: number): void {
     this.selectedTabIndex = index;
+    if (index === 1) this.loadMovementHistory();
     if (index === 2) this.draftSvc.loadAttachments(this.caseNo);
-    if (index === 3) this.loadMovementHistory();
+  }
+
+  /** Stub — dedicated fetch-by-caseNo endpoint for linked case detail is coming later */
+  viewLinkedCase(caseNo: string): void {
+    this.snackBar.open(`Detail view for ${caseNo} will be available once the API is ready`, 'Close', { duration: 3000 });
   }
 
   formatDate(iso: string): string {
     if (!iso) return '—';
     return new Date(iso).toLocaleString('en-GB', {
       day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true,
+    });
+  }
+
+  /** "5 minutes ago" / "3 hours ago" / "2 days ago" — falls back to a short date past 7 days */
+  relativeTime(iso: string | undefined | null): string {
+    if (!iso) return '—';
+    const then = new Date(iso).getTime();
+    if (isNaN(then)) return '—';
+    const diffMs = Date.now() - then;
+    const min = Math.floor(diffMs / 60000);
+    if (min < 1) return 'just now';
+    if (min < 60) return `${min} minute${min === 1 ? '' : 's'} ago`;
+    const hr = Math.floor(min / 60);
+    if (hr < 24) return `${hr} hour${hr === 1 ? '' : 's'} ago`;
+    const day = Math.floor(hr / 24);
+    if (day < 7) return `${day} day${day === 1 ? '' : 's'} ago`;
+    return new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  }
+
+  /** Most recent movement entry's actor — used for "Edited X ago by <name>" */
+  readonly lastEditedBy = computed(() => this.movementHistory()[0]?.performedBy ?? null);
+
+  statusIcon(status: string): string {
+    const map: Record<string, string> = {
+      DRAFT: 'edit_note', OPEN: 'radio_button_unchecked', CONFIRMED: 'check_circle',
+      ROUTED: 'call_split', PENDING: 'hourglass_empty', IN_PROGRESS: 'autorenew',
+      COMPLETED: 'task_alt', CLOSED: 'lock', BREACHED: 'warning', REJECTED: 'cancel', LINKED: 'link',
+    };
+    return map[status] ?? 'circle';
+  }
+
+  // ── Quick productivity: Ctrl/Cmd+S saves, copy case number to clipboard ──────
+  caseNoCopied = signal(false);
+
+  @HostListener('document:keydown', ['$event'])
+  onKeydownShortcut(event: KeyboardEvent): void {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+      event.preventDefault();
+      if (this.hasUnsavedChanges && !this.saving()) this.saveChanges();
+    }
+  }
+
+  copyCaseNumber(caseNo: string): void {
+    navigator.clipboard?.writeText(caseNo).then(() => {
+      this.caseNoCopied.set(true);
+      setTimeout(() => this.caseNoCopied.set(false), 1600);
     });
   }
 
@@ -1301,6 +1348,13 @@ Serial: TRN-2025-001`
     }
     if (d.caseData.requester) {
       this.requester.update(r => ({ ...r, name: r.name || d.caseData.requester! }));
+    }
+
+    if (d.caseData.categoryId != null) {
+      this.selectedCategoryId.set(d.caseData.categoryId);
+      this.draftSvc.loadSubcategories(d.caseData.categoryId).subscribe(() => {
+        if (d.caseData.subCategoryId != null) this.selectedSubcategoryId.set(d.caseData.subCategoryId);
+      });
     }
   }
 
@@ -1711,6 +1765,8 @@ Serial: TRN-2025-001`
         requester: this.buildRequesterString(),
         customerInfoData: this.buildCustomerInfoData(),
         attachments: [], // Confirmed cases upload separately via the Files tab, not bundled with Save
+        categoryId: this.selectedCategoryId() ?? undefined,
+        subCategoryId: this.selectedSubcategoryId() ?? undefined,
       },
       performedBy: this.loggedInUserName,
     };
@@ -1831,8 +1887,7 @@ Serial: TRN-2025-001`
       if (res) {
         this.snackBar.open(`Routed to ${this.routeDestinationDept}`, 'Close', { duration: 3000, panelClass: ['snack-success'] });
         this.closeRouteDialog();
-        this.casesService.loadConfirmedCases(true); // department changed — refresh so the list reflects it
-        this.router.navigate(['/cases']);
+        this.casesService.loadConfirmedCases(true).subscribe(() => this.router.navigate(['/cases']));
       }
     });
   }
@@ -1850,8 +1905,7 @@ Serial: TRN-2025-001`
       if (res) {
         this.snackBar.open(`${this.caseNo} marked resolved & closed`, 'Close', { duration: 3000, panelClass: ['snack-success'] });
         this.closeCloseDialog();
-        this.casesService.loadConfirmedCases(true); // closed — refresh so the list reflects it
-        this.router.navigate(['/cases']);
+        this.casesService.loadConfirmedCases(true).subscribe(() => this.router.navigate(['/cases']));
       } else {
         this.snackBar.open(this.draftSvc.closeError() ?? 'Failed to close case', 'Close', { duration: 4000, panelClass: ['snack-error'] });
       }
@@ -1945,7 +1999,7 @@ Serial: TRN-2025-001`
     input.value = '';
   }
 
-  // ── Legacy drag helpers — still used by the clipboard/checklist selection FAB ──
+  // ── Legacy drag helpers — still used by the clipboard selection FAB ──
   onDragStart(event: DragEvent, text: string) {
     this.isDragging = true;
     event.dataTransfer?.setData('text/plain', text);
@@ -1992,20 +2046,6 @@ Serial: TRN-2025-001`
     this.snackBar.open('Clipboard cleared', 'Close', { duration: 2000 });
   }
 
-  addToChecklist() {
-    if (this.selectedText) {
-      const newItem: ChecklistItem = {
-        id: Date.now().toString(),
-        name: this.selectedText,
-        completed: false
-      };
-      this.checklists.push(newItem);
-      this.snackBar.open('Added to checklist', 'Close', { duration: 2000 });
-      this.selectedText = '';
-      this.hasUnsavedChanges = true;
-    }
-  }
-
   // Save changes — real API: POST /case-management/cases/update/{caseNo}
   saveChanges() {
     const payload = this.buildUpdatePayload();
@@ -2033,6 +2073,9 @@ Serial: TRN-2025-001`
         this.activities.unshift(newActivity);
 
         this.snackBar.open('Changes saved', 'Close', { duration: 2500, panelClass: ['snack-success'] });
+
+        this.movementLoaded.set(false); // force History to refetch — a save just added a new movement entry
+        if (this.selectedTabIndex === 3) this.loadMovementHistory(true);
       } else {
         this.snackBar.open(this.draftSvc.saveError() ?? 'Save failed', 'Close', { duration: 4500, panelClass: ['snack-error'] });
       }

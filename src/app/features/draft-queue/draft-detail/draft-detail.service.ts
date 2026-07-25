@@ -1,6 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
-import { catchError, finalize, of } from 'rxjs';
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { catchError, finalize, of, tap } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 
 // ── API response shape ─────────────────────────────────────────────────────
@@ -30,6 +30,7 @@ export interface DraftDetailData {
     sender: string;
     emailBody: string;
     attachmentCount: number;
+    conversationId?: string;
   };
   caseData: {
     action: string | null;
@@ -49,7 +50,20 @@ export interface DraftDetailData {
     contact?: unknown[];
     name?: unknown[];
     accountNumber?: unknown[];
+    // ── Case Category → Subcategory (real shape on GET detail response) ────
+    categoryId?: number;
+    category?: string;
+    subCategoryId?: number;
+    subCategory?: string;
+    tat?: number;
   };
+  // ── Case linking — confirmed real shape from GET /cases/confirmed/{caseNo} ──
+  // linkedCaseNos is a flat list of draft case numbers linked to this confirmed
+  // case. "Parent" status is derived (linkedCaseNos.length > 0), not a separate
+  // boolean field. Per-linked-case detail (subject/sender/etc.) isn't in this
+  // payload — a dedicated fetch-by-caseNo endpoint is coming later.
+  linkedToCaseNo?: string | null;
+  linkedCaseNos?: string[];
 }
 
 // ── LEA case confirmation — PROPOSED payload (not yet a live endpoint) ─────
@@ -138,6 +152,8 @@ export interface UpdateCasePayload {
     requester: string;
     customerInfoData: UpdateCustomerInfo[];
     attachments: UpdateCaseAttachment[];
+    categoryId?: number;
+    subCategoryId?: number;
   };
   performedBy: string;
   remarks?: string;
@@ -187,6 +203,85 @@ export interface MovementResponse {
     totalRecords: number;
     movements: MovementEntry[];
   };
+}
+
+// ── Duplicate/similarity check — GET /cases/duplicates?caseNo= ──────────────
+export interface DuplicateCandidate {
+  id: string;
+  subject: string;
+  senderName: string;
+  senderEmail: string;
+  receivedAt: string;
+  similarity: boolean;
+  emailBody: string;
+  attachments: boolean;
+  toEmailAddress: string[];
+  attachmentPaths: string[];
+}
+
+export interface DuplicateCheckResponse {
+  status: number;
+  message: string;
+  subject: string;
+  totalRecords: number;
+  data: DuplicateCandidate[];
+}
+
+export interface LinkCasePayload {
+  targetCaseNo: string;
+  performedBy: string;
+  remarks: string;
+}
+
+// ── Case Category → Subcategory (real endpoints) ─────────────────────────────
+export interface CaseCategory {
+  id: number;
+  activityType: string;
+}
+export interface CaseSubcategory {
+  id: number;
+  categoryId: number;
+  activitySubType: string;
+  tat: number;
+  supportTeam: string;
+  severity: string;
+}
+export interface CaseCategoriesResponse {
+  code: number;
+  status: string;
+  message: string;
+  timestamp: string;
+  data: CaseCategory[];
+}
+export interface CaseSubcategoriesResponse {
+  code: number;
+  status: string;
+  message: string;
+  timestamp: string;
+  data: CaseSubcategory[];
+}
+
+// ── Email conversation thread — GET /email/conversation?userId=&conversationId= ──
+export interface EmailAddressee {
+  emailAddress: { name: string; address: string };
+}
+export interface EmailThreadMessage {
+  id: string;
+  subject: string;
+  bodyPreview: string;
+  conversationId: string;
+  receivedDateTime: string;
+  sentDateTime: string;
+  hasAttachments: boolean;
+  isRead: boolean;
+  body: { contentType: string; content: string };
+  sender: EmailAddressee;
+  from: EmailAddressee;
+  toRecipients: EmailAddressee[];
+  ccRecipients: EmailAddressee[];
+}
+export interface EmailThreadResponse {
+  value: EmailThreadMessage[];
 }
 
 @Injectable({ providedIn: 'root' })
@@ -351,11 +446,166 @@ export class DraftDetailService {
       );
   }
 
+  // ── Duplicate / similarity check (real endpoint) ─────────────────────────────
+  // GET /mmbl/api/v1/case-management/cases/duplicates?caseNo={caseNo}
+  readonly checkingDuplicates = signal(false);
+  readonly duplicateCheckError = signal<string | null>(null);
+
+  checkDuplicates(caseNo: string) {
+    this.checkingDuplicates.set(true);
+    this.duplicateCheckError.set(null);
+
+    const params = new HttpParams().set('caseNo', caseNo);
+
+    return this.http
+      .get<DuplicateCheckResponse>(`${this.base}/case-management/cases/duplicates`, { params })
+      .pipe(
+        catchError(err => {
+          this.duplicateCheckError.set(err.error?.message ?? err.message ?? 'Duplicate check failed');
+          return of(null);
+        }),
+        finalize(() => this.checkingDuplicates.set(false))
+      );
+  }
+
+  // ── Link draft case to an existing confirmed case (real endpoint) ───────────
+  // POST /mmbl/api/v1/case-management/cases/{caseNo}/link
+  // body: { targetCaseNo, performedBy, remarks }
+  readonly linking    = signal(false);
+  readonly linkError  = signal<string | null>(null);
+
+  linkCase(caseNo: string, payload: LinkCasePayload) {
+    this.linking.set(true);
+    this.linkError.set(null);
+
+    return this.http
+      .post<{ status: number; message: string }>(
+        `${this.base}/case-management/cases/${caseNo}/link`,
+        payload
+      )
+      .pipe(
+        catchError(err => {
+          this.linkError.set(err.error?.message ?? err.message ?? 'Failed to link case');
+          return of(null);
+        }),
+        finalize(() => this.linking.set(false))
+      );
+  }
+
+  // ── Fetch a confirmed case's full detail by caseNo (reused for duplicate-candidate comparison) ──
+  // GET /mmbl/api/v1/case-management/cases/confirmed/{caseNo}
+  readonly candidateDetail = signal<DraftDetailData | null>(null);
+  readonly candidateDetailLoading = signal(false);
+  readonly candidateDetailError = signal<string | null>(null);
+
+  loadConfirmedCaseDetail(caseNo: string) {
+    this.candidateDetailLoading.set(true);
+    this.candidateDetailError.set(null);
+
+    return this.http
+      .get<{ status: number; message: string; data: DraftDetailData }>(
+        `${this.base}/case-management/cases/confirmed/${caseNo}`
+      )
+      .pipe(
+        catchError(err => {
+          this.candidateDetailError.set(err.error?.message ?? err.message ?? 'Failed to load case details');
+          return of(null);
+        }),
+        finalize(() => this.candidateDetailLoading.set(false))
+      );
+  }
+
+  // ── Case Category → Subcategory cascade (real endpoints) ────────────────────
+  readonly categories        = signal<CaseCategory[]>([]);
+  readonly categoriesLoading = signal(false);
+  readonly categoriesError   = signal<string | null>(null);
+  readonly categoriesLoaded  = signal(false);
+
+  // GET /mmbl/api/v1/case-management/categories
+  loadCategories(force = false) {
+    if (this.categoriesLoaded() && !force) return of(null);
+    this.categoriesLoading.set(true);
+    this.categoriesError.set(null);
+
+    return this.http
+      .get<CaseCategoriesResponse>(`${this.base}/case-management/categories`)
+      .pipe(
+        catchError(err => {
+          this.categoriesError.set(err.error?.message ?? err.message ?? 'Failed to load categories');
+          return of(null);
+        }),
+        finalize(() => this.categoriesLoading.set(false)),
+        tap(res => {
+          if (res) { this.categories.set(res.data ?? []); this.categoriesLoaded.set(true); }
+        })
+      );
+  }
+
+  readonly subcategories        = signal<CaseSubcategory[]>([]);
+  readonly subcategoriesLoading = signal(false);
+  readonly subcategoriesError   = signal<string | null>(null);
+
+  // GET /mmbl/api/v1/case-management/categories/{categoryId}/subcategories
+  loadSubcategories(categoryId: number) {
+    this.subcategoriesLoading.set(true);
+    this.subcategoriesError.set(null);
+    this.subcategories.set([]);
+
+    return this.http
+      .get<CaseSubcategoriesResponse>(`${this.base}/case-management/categories/${categoryId}/subcategories`)
+      .pipe(
+        catchError(err => {
+          this.subcategoriesError.set(err.error?.message ?? err.message ?? 'Failed to load subcategories');
+          return of(null);
+        }),
+        finalize(() => this.subcategoriesLoading.set(false)),
+        tap(res => { if (res) this.subcategories.set(res.data ?? []); })
+      );
+  }
+
+  // ── Email conversation thread (real endpoint) ───────────────────────────────
+  // GET /mmbl/api/v1/email/conversation?userId={userId}&conversationId={conversationId}
+  readonly emailThread        = signal<EmailThreadMessage[]>([]);
+  readonly emailThreadLoading = signal(false);
+  readonly emailThreadError   = signal<string | null>(null);
+  readonly emailThreadLoaded  = signal(false);
+
+  loadEmailThread(userId: string, conversationId: string, force = false) {
+    if (this.emailThreadLoaded() && !force) return of(null);
+    this.emailThreadLoading.set(true);
+    this.emailThreadError.set(null);
+
+    const params = new HttpParams().set('userId', userId).set('conversationId', conversationId);
+
+    return this.http
+      .get<EmailThreadResponse>(`${this.base}/email/conversation`, { params })
+      .pipe(
+        catchError(err => {
+          this.emailThreadError.set(err.error?.message ?? err.message ?? 'Failed to load email thread');
+          return of(null);
+        }),
+        finalize(() => this.emailThreadLoading.set(false)),
+        tap(res => {
+          if (res) {
+            // Outlook returns newest-first; show the conversation chronologically (oldest → newest)
+            const sorted = [...(res.value ?? [])].sort(
+              (a, b) => new Date(a.sentDateTime).getTime() - new Date(b.sentDateTime).getTime()
+            );
+            this.emailThread.set(sorted);
+            this.emailThreadLoaded.set(true);
+          }
+        })
+      );
+  }
+
   clear(): void {
     this.detail.set(null);
     this.error.set(null);
     this.attachments.set([]);
     this.attachmentsLoaded.set(false);
     this.attachmentsError.set(null);
+    this.emailThread.set([]);
+    this.emailThreadLoaded.set(false);
+    this.emailThreadError.set(null);
   }
 }

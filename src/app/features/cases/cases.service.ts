@@ -1,6 +1,6 @@
 import { Injectable, inject, signal, computed } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { catchError, of } from 'rxjs';
+import { catchError, of, tap, shareReplay } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { DraftCase, WorkOrder, DraftQueueStats, SimilarityTier } from './cases.models';
 
@@ -85,30 +85,35 @@ export class CasesService {
    * flagged placeholder defaults until the detail page (GET
    * /cases/confirmed/{caseNo}) is opened and/or backend extends this list.
    */
-  loadConfirmedCases(force = false): void {
-    if (this.casesLoaded() && !force) return;
+  loadConfirmedCases(force = false) {
+    if (this.casesLoaded() && !force) return of(null);
     this.casesLoading.set(true);
     this.casesError.set(null);
+    if (force) this.casesLoaded.set(false); // defensive: don't let a concurrent unforced call short-circuit on stale state
 
     const params = new HttpParams().set('status', 'CONFIRMED');
 
-    this.http
+    const req$ = this.http
       .get<ConfirmedListResponse>(`${this.base}/case-management/cases`, { params })
       .pipe(
         catchError(err => {
           this.casesError.set(err.error?.message ?? err.message ?? 'Failed to load confirmed cases');
           this.casesLoading.set(false);
           return of(null);
-        })
-      )
-      .subscribe(res => {
-        if (res) {
-          this._cases.set((res.records?.data ?? []).map(c => this.mapToWorkOrder(c)));
-          this.totalRecords.set(res.totalRecords ?? 0);
-          this.casesLoaded.set(true);
-        }
-        this.casesLoading.set(false);
-      });
+        }),
+        tap(res => {
+          if (res) {
+            this._cases.set((res.records?.data ?? []).map(c => this.mapToWorkOrder(c)));
+            this.totalRecords.set(res.totalRecords ?? 0);
+            this.casesLoaded.set(true);
+          }
+          this.casesLoading.set(false);
+        }),
+        shareReplay(1)
+      );
+
+    req$.subscribe(); // keep firing for existing fire-and-forget callers
+    return req$;
   }
 
   /** List-endpoint mapping — placeholder fields flagged below get overwritten once the detail page loads real data */

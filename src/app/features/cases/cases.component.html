@@ -51,27 +51,27 @@
     <div class="chart-card">
       <div class="chart-header">
         <h3>Case Progress Analysis</h3>
-        
+
         <div class="time-filter">
-          <button 
+          <button
             class="time-btn"
             [class.active]="dateRange === 'today'"
             (click)="onDateRangeChange('today')">
             Today
           </button>
-          <button 
+          <button
             class="time-btn"
             [class.active]="dateRange === 'week'"
             (click)="onDateRangeChange('week')">
             This Week
           </button>
-          <button 
+          <button
             class="time-btn"
             [class.active]="dateRange === 'quarter'"
             (click)="onDateRangeChange('quarter')">
             This Quarter
           </button>
-          <button 
+          <button
             class="time-btn"
             [class.active]="dateRange === 'custom'"
             [matMenuTriggerFor]="customDateMenu">
@@ -96,21 +96,21 @@
           </mat-menu>
         </div>
       </div>
-      
+
       <div class="chart-container">
         <canvas #progressChart></canvas>
       </div>
     </div>
   </div> -->
 
- 
+
   <div class="cases-toolbar">
     <div class="toolbar-left">
-      
+
       <div class="search-box">
         <mat-icon>search</mat-icon>
-        <input 
-          type="text" 
+        <input
+          type="text"
           placeholder="Search cases..."
           [(ngModel)]="searchValue"
           (input)="applySearch($event)"
@@ -160,21 +160,21 @@
     <div class="toolbar-right">
       <!-- View Toggle -->
       <div class="view-toggle">
-        <button 
+        <button
           class="view-btn"
           [class.active]="viewMode === 'grid'"
           (click)="setViewMode('grid')"
           matTooltip="Grid View">
           <mat-icon>grid_view</mat-icon>
         </button>
-        <button 
+        <button
           class="view-btn"
           [class.active]="viewMode === 'list'"
           (click)="setViewMode('list')"
           matTooltip="List View">
           <mat-icon>view_list</mat-icon>
         </button>
-        <button 
+        <button
           class="view-btn"
           [class.active]="viewMode === 'kanban'"
           (click)="setViewMode('kanban')"
@@ -187,19 +187,19 @@
 
   <!-- Grid View -->
   <div class="cases-grid" *ngIf="viewMode === 'grid'">
-    <div 
+    <div
       *ngFor="let case of visibleData"
       class="case-card"
       [class.overdue]="isOverdue(case)">
-      
+
       <div class="card-header">
-        <div class="priority-badge" 
+        <div class="priority-badge"
              [style.background-color]="getPriorityColor(case.priority)"
              [style.color]="case.priority === 'Low' ? '#000' : '#fff'"
              [style.border]="case.priority === 'Low' ? '1px solid #000' : 'none'">
           {{ case.priority }}
         </div>
-        
+
         <button class="menu-btn" [matMenuTriggerFor]="caseMenu">
           <mat-icon>more_vert</mat-icon>
         </button>
@@ -255,9 +255,10 @@
 
   <!-- List View -->
   <div class="cases-list" *ngIf="viewMode === 'list'">
+    <p class="workspace-context">{{ visibleData.length }} case{{ visibleData.length === 1 ? '' : 's' }} shown{{ breachedOnly() ? ' · filtered to breached' : '' }}</p>
     <div class="table-container">
       <table mat-table [dataSource]="visibleData" matSort class="cases-table">
-        
+
         <ng-container matColumnDef="select">
           <th mat-header-cell *matHeaderCellDef class="checkbox-cell">
             <mat-checkbox
@@ -319,7 +320,7 @@
         <ng-container matColumnDef="priority">
           <th mat-header-cell *matHeaderCellDef mat-sort-header>Priority</th>
           <td mat-cell *matCellDef="let row">
-            <span class="priority-badge-small" 
+            <span class="priority-badge-small"
                   [style.background-color]="getPriorityColor(row.priority)"
                   [style.color]="row.priority === 'Low' ? '#000' : '#fff'"
                   [style.border]="row.priority === 'Low' ? '1px solid #000' : 'none'">
@@ -339,7 +340,7 @@
         </ng-container>
 
         <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
-        <tr mat-row *matRowDef="let row; columns: displayedColumns;" 
+        <tr mat-row *matRowDef="let row; columns: displayedColumns;"
             [class.selected]="selection.isSelected(row)"
             (click)="openWorkOrderDetail(row)">
         </tr>
@@ -355,7 +356,7 @@
         <h3>Assigned</h3>
         <span class="count">{{ getKanbanCases('Assigned').length }}</span>
       </div>
-      <div 
+      <div
         class="column-cards"
         cdkDropList
         id="kanban-assigned"
@@ -394,7 +395,7 @@
         <h3>Working</h3>
         <span class="count">{{ getKanbanCases('Working').length }}</span>
       </div>
-      <div 
+      <div
         class="column-cards"
         cdkDropList
         id="kanban-working"
@@ -433,7 +434,7 @@
         <h3>Completed</h3>
         <span class="count">{{ getKanbanCases('Completed').length }}</span>
       </div>
-      <div 
+      <div
         class="column-cards"
         cdkDropList
         id="kanban-completed"
@@ -472,7 +473,7 @@
         <h3>Breached</h3>
         <span class="count">{{ getKanbanCases('Breached').length }}</span>
       </div>
-      <div 
+      <div
         class="column-cards"
         cdkDropList
         id="kanban-breached"
@@ -512,7 +513,7 @@
       <span class="results-count">{{ getDisplayedResults() }}</span>
     </div>
 
-    <button 
+    <button
       class="load-more-btn"
       *ngIf="hasMore"
       [disabled]="isLoadingMore"

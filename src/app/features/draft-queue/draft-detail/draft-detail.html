@@ -34,10 +34,13 @@
         <mat-icon>arrow_back</mat-icon>
       </button>
       <span class="case-number">{{ d.caseNo }}</span>
+      <button class="copy-case-btn" (click)="copyCaseNumber(d.caseNo)" matTooltip="Copy case number">
+        <mat-icon>{{ caseNoCopied() ? 'check' : 'content_copy' }}</mat-icon>
+      </button>
       <span class="priority-chip {{ priorityClass(d.priority) }}">
         <mat-icon>flag</mat-icon> {{ priorityLabel(d.priority) }}
       </span>
-      <span class="status-chip">{{ d.caseStatus }}</span>
+      <span class="status-chip status-{{ d.caseStatus }}"><mat-icon>{{ statusIcon(d.caseStatus) }}</mat-icon>{{ d.caseStatus }}</span>
     </div>
 
     <div class="dd-topbar-actions">
@@ -62,8 +65,10 @@
               <mat-icon>check_circle</mat-icon> Saved {{ saved | date:'shortTime' }}
             </span>
           }
-          <button class="tb-btn green" (click)="confirmAsNew()" [disabled]="confirming()">
-            @if (confirming()) {
+          <button class="tb-btn green" (click)="confirmAsNew()" [disabled]="confirming() || checkingDuplicates()">
+            @if (checkingDuplicates()) {
+              <mat-spinner diameter="16"></mat-spinner> Checking for duplicates…
+            } @else if (confirming()) {
               <mat-spinner diameter="16"></mat-spinner> Confirming…
             } @else {
               <mat-icon>add_circle</mat-icon> Confirm as New Case
@@ -86,15 +91,37 @@
 
   <!-- ══ CASE HEADER ══ -->
   <div class="dd-header">
+    <div class="dd-header-stats">
+      <div class="dd-stat dd-stat-avatar">
+        <span class="dd-avatar">{{ (d.assignedTo || 'UN').slice(0,2).toUpperCase() }}</span>
+        <span class="dd-stat-inner">
+          <span class="dd-stat-value">{{ d.assignedTo || '— Unassigned —' }}</span>
+          <span class="dd-stat-sub">{{ d.currentDepartment || d.initiatorDepartment || 'Operations' }} · Active {{ relativeTime(d.caseData.updatedAt) }}</span>
+        </span>
+      </div>
+      <div class="dd-stat">
+        <span class="dd-stat-label">Department</span>
+        <span class="dd-stat-value">{{ d.currentDepartment || d.initiatorDepartment || '—' }}</span>
+      </div>
+      @if (tatValue() != null) {
+        <div class="dd-stat">
+          <span class="dd-stat-label">TAT</span>
+          <span class="dd-stat-value">{{ tatValue() }} day{{ tatValue() === 1 ? '' : 's' }}</span>
+        </div>
+      }
+    </div>
     <div class="dd-header-main">
       <h1 class="dd-title">{{ d.emailData.subject }}</h1>
       <p class="dd-meta">
+        <mat-icon class="dd-source-icon" matTooltip="Source: Email">mail_outline</mat-icon>
         <mat-icon>person_outline</mat-icon> From: {{ d.emailData.sender }}
         <span class="sep">·</span>
-        <mat-icon>schedule</mat-icon> Created: {{ formatDate(d.caseData.createdAt) }}
+        <mat-icon>schedule</mat-icon>
+        <span [matTooltip]="formatDate(d.caseData.createdAt)">Created {{ relativeTime(d.caseData.createdAt) }}</span>
         @if (d.caseData.updatedAt !== d.caseData.createdAt) {
           <span class="sep">·</span>
-          <mat-icon>update</mat-icon> Updated: {{ formatDate(d.caseData.updatedAt) }}
+          <mat-icon>update</mat-icon>
+          <span [matTooltip]="formatDate(d.caseData.updatedAt)">Edited {{ relativeTime(d.caseData.updatedAt) }}{{ lastEditedBy() ? ' by ' + lastEditedBy() : '' }}</span>
         }
       </p>
     </div>
@@ -102,11 +129,6 @@
       @if (d.emailData.attachmentCount > 0) {
         <span class="att-badge">
           <mat-icon>attach_file</mat-icon> {{ d.emailData.attachmentCount }} attachment{{ d.emailData.attachmentCount > 1 ? 's' : '' }}
-        </span>
-      }
-      @if (d.assignedTo) {
-        <span class="assigned-badge">
-          <mat-icon>person</mat-icon> {{ d.assignedTo }}
         </span>
       }
     </div>
@@ -136,7 +158,7 @@
           </div>
           <div class="field-row">
             <span class="field-label">Status</span>
-            <span class="field-value"><span class="status-chip">{{ d.caseStatus }}</span></span>
+            <span class="field-value"><span class="status-chip status-{{ d.caseStatus }}"><mat-icon>{{ statusIcon(d.caseStatus) }}</mat-icon>{{ d.caseStatus }}</span></span>
           </div>
           <div class="field-row">
             <span class="field-label">Priority</span>
@@ -187,13 +209,16 @@
           <h3 class="dd-card-title"><mat-icon>checklist</mat-icon> Confirmation Readiness</h3>
           <div class="readiness-pills">
             <span class="readiness-pill" [class.ready]="requesterReady()">
-              <mat-icon>{{ requesterReady() ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon> Requester
+              <mat-icon>{{ requesterReady() ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+              Requester <em>{{ requesterReady() ? '· Completed' : '· Pending' }}</em>
             </span>
             <span class="readiness-pill" [class.ready]="actionReady()">
-              <mat-icon>{{ actionReady() ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon> Action
+              <mat-icon>{{ actionReady() ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+              Action <em>{{ actionReady() ? '· Completed' : '· Pending' }}</em>
             </span>
             <span class="readiness-pill" [class.ready]="subjectsReady()">
-              <mat-icon>{{ subjectsReady() ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon> Details
+              <mat-icon>{{ subjectsReady() ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+              Details <em>{{ subjectsReady() ? '· Completed' : '· Pending' }}</em>
             </span>
           </div>
         </div>
@@ -258,6 +283,39 @@
                       (input)="updateOtherActionDescription($any($event.target).value)"
                       placeholder="Describe the requested action"></textarea>
           }
+        </div>
+
+        <!-- Case Classification card -->
+        <div class="dd-card">
+          <h3 class="dd-card-title"><mat-icon>category</mat-icon> Case Classification</h3>
+          <div class="req-grid">
+            <div class="req-field">
+              <label>Category</label>
+              <select class="req-input" [ngModel]="selectedCategoryId()" (ngModelChange)="onCategoryChange($event)" [disabled]="categoriesLoading()">
+                <option [ngValue]="null">{{ categoriesLoading() ? 'Loading…' : '— Select category —' }}</option>
+                @for (cat of categories(); track cat.id) {
+                  <option [ngValue]="cat.id">{{ cat.activityType }}</option>
+                }
+              </select>
+            </div>
+
+            @if (selectedCategoryId() != null) {
+              <div class="req-field">
+                <label>Subcategory</label>
+                <select class="req-input" [ngModel]="selectedSubcategoryId()" (ngModelChange)="onSubcategoryChange($event)" [disabled]="subcategoriesLoading()">
+                  <option [ngValue]="null">{{ subcategoriesLoading() ? 'Loading…' : '— Select subcategory —' }}</option>
+                  @for (sub of subcategories(); track sub.id) {
+                    <option [ngValue]="sub.id">{{ sub.activitySubType }}</option>
+                  }
+                </select>
+              </div>
+
+              <div class="req-field">
+                <label>TAT</label>
+                <input class="req-input" type="text" [value]="tatValue() != null ? (tatValue() + ' day' + (tatValue() === 1 ? '' : 's')) : '—'" readonly />
+              </div>
+            }
+          </div>
         </div>
 
         <!-- Subjects card -->
@@ -467,16 +525,92 @@
               }
             </div>
 
-            <div class="email-body-wrap">
-              <p class="email-body-hint">
-                <mat-icon>info_outline</mat-icon>
-                Select text and drag into an identifier field below
-              </p>
-              <pre class="email-body-text"
-                   (dragstart)="onDragStart($event)"
-                   (mouseup)="onSelectableMouseUp($event, 'Original Email')"
-                   [innerHTML]="highlightedHtml(d.emailData.emailBody)"></pre>
-            </div>
+            @if (d.emailData.conversationId) {
+              <!-- Configurable mailbox the thread is fetched as -->
+              <div class="thread-userid-bar">
+                <mat-icon>alternate_email</mat-icon>
+                @if (!editingEmailUserId) {
+                  <span class="thread-userid-value">Viewing as <strong>{{ emailUserId() }}</strong></span>
+                  <button class="thread-userid-edit" (click)="editingEmailUserId = true">
+                    <mat-icon>edit</mat-icon> Change
+                  </button>
+                } @else {
+                  <input #userIdInput class="thread-userid-input" type="email" [value]="emailUserId()"
+                         (keyup.enter)="applyEmailUserId(userIdInput.value)" placeholder="mailbox@octans.ai" />
+                  <button class="thread-userid-apply" (click)="applyEmailUserId(userIdInput.value)">Apply</button>
+                  <button class="thread-userid-cancel" (click)="editingEmailUserId = false">Cancel</button>
+                }
+                <button class="thread-refresh-btn" (click)="loadEmailThread(true)" [disabled]="emailThreadLoading()" matTooltip="Refresh thread">
+                  <mat-icon [class.spin]="emailThreadLoading()">refresh</mat-icon>
+                </button>
+              </div>
+
+              @if (emailThreadLoading()) {
+                <div class="dd-empty-inline"><mat-icon>hourglass_empty</mat-icon><p>Loading email thread…</p></div>
+              }
+              @if (emailThreadError() && !emailThreadLoading()) {
+                <div class="dd-empty-inline"><mat-icon>error_outline</mat-icon><p>{{ emailThreadError() }}</p></div>
+              }
+
+              @if (!emailThreadLoading() && emailThread().length > 0) {
+                <p class="workspace-context">{{ emailThread().length }} message{{ emailThread().length === 1 ? '' : 's' }} in this conversation</p>
+
+                <div class="email-thread">
+                  @for (msg of emailThread(); track msg.id; let isLast = $last) {
+                    <div class="thread-message-card" [class.expanded]="expandedMessageIds().has(msg.id)">
+                      <button class="thread-msg-header" (click)="toggleMessageExpanded(msg.id)">
+                        <span class="thread-msg-avatar">{{ (msg.from.emailAddress.name || '??').slice(0,2).toUpperCase() }}</span>
+                        <span class="thread-msg-meta">
+                          <span class="thread-msg-sender">{{ msg.from.emailAddress.name || msg.from.emailAddress.address }}</span>
+                          <span class="thread-msg-preview" *ngIf="!expandedMessageIds().has(msg.id)">{{ msg.bodyPreview }}</span>
+                          <span class="thread-msg-to" *ngIf="expandedMessageIds().has(msg.id)">To: {{ recipientNames(msg.toRecipients) }}</span>
+                        </span>
+                        <span class="thread-msg-time" [matTooltip]="formatDate(msg.sentDateTime)">{{ relativeTime(msg.sentDateTime) }}</span>
+                        <mat-icon class="thread-msg-chevron">{{ expandedMessageIds().has(msg.id) ? 'expand_less' : 'expand_more' }}</mat-icon>
+                      </button>
+
+                      @if (expandedMessageIds().has(msg.id)) {
+                        <div class="thread-msg-body-wrap">
+                          <div class="thread-msg-subtabs">
+                            <button class="subtab" [class.active]="getMessageViewMode(msg.id) === 'message'"
+                                    (click)="setMessageViewMode(msg.id, 'message')">Message</button>
+                            <button class="subtab" [class.active]="getMessageViewMode(msg.id) === 'text'"
+                                    (click)="setMessageViewMode(msg.id, 'text')">Text (drag &amp; drop)</button>
+                          </div>
+
+                          @if (getMessageViewMode(msg.id) === 'message') {
+                            <div class="thread-msg-html" [innerHTML]="safeMessageHtml(msg.body.content)"></div>
+                          } @else {
+                            <p class="email-body-hint">
+                              <mat-icon>info_outline</mat-icon>
+                              Select text and drag into an identifier field below
+                            </p>
+                            <pre class="email-body-text"
+                                 [attr.draggable]="true"
+                                 (dragstart)="onDragStart($event)"
+                                 (mouseup)="onSelectableMouseUp($event, msg.subject)"
+                                 [innerHTML]="highlightedHtml(stripHtmlToText(msg.body.content))"></pre>
+                          }
+                        </div>
+                      }
+                    </div>
+                  }
+                </div>
+              }
+            } @else {
+              <!-- No conversationId on this case — fall back to the single stored email body -->
+              <div class="email-body-wrap">
+                <p class="email-body-hint">
+                  <mat-icon>info_outline</mat-icon>
+                  Select text and drag into an identifier field below
+                </p>
+                <pre class="email-body-text"
+                     [attr.draggable]="true"
+                     (dragstart)="onDragStart($event)"
+                     (mouseup)="onSelectableMouseUp($event, 'Original Email')"
+                     [innerHTML]="highlightedHtml(d.emailData.emailBody)"></pre>
+              </div>
+            }
           </div>
         }
 
@@ -484,6 +618,14 @@
         <!-- Files tab -->
         @if (activeTab === 'files') {
           <div class="files-panel">
+
+            <p class="workspace-context">
+              @if (attachments().length > 0) {
+                {{ attachments().length }} attachment{{ attachments().length === 1 ? '' : 's' }} uploaded
+              } @else {
+                No attachments uploaded yet
+              }
+            </p>
 
             <!-- Upload button -->
             <div class="files-toolbar">
@@ -647,6 +789,14 @@
         @if (activeTab === 'activity') {
           <div class="activity-panel">
 
+            <p class="workspace-context">
+              @if (movementHistory().length > 0) {
+                {{ movementHistory().length }} activit{{ movementHistory().length === 1 ? 'y' : 'ies' }} recorded
+              } @else if (!movementLoading()) {
+                No activity recorded yet
+              }
+            </p>
+
             @if (movementLoading()) {
               <div class="dd-empty-inline"><mat-icon>hourglass_empty</mat-icon><p>Loading history…</p></div>
             }
@@ -710,6 +860,98 @@
     </div><!-- /dd-right -->
 
   </div><!-- /dd-body -->
+
+  <!-- ═══ Duplicate / Similarity Suggestions Modal ═══ -->
+  @if (showDuplicateModal()) {
+    <div class="modal-overlay" (click)="closeDuplicateModal()"></div>
+    <div class="modal-card dup-modal">
+      <div class="modal-head">
+        <div class="modal-icon-wrap red"><mat-icon>content_copy</mat-icon></div>
+        <div class="modal-head-text">
+          <h3>Possible Duplicate{{ duplicateCandidates().length > 1 ? 's' : '' }} Found</h3>
+          <p>{{ duplicateCandidates().length }} confirmed case{{ duplicateCandidates().length > 1 ? 's' : '' }} look similar to this draft</p>
+        </div>
+        <button class="modal-x" (click)="closeDuplicateModal()"><mat-icon>close</mat-icon></button>
+      </div>
+
+      <div class="modal-body">
+        <p class="dup-hint">
+          <mat-icon>info_outline</mat-icon>
+          Review the possible matches below. You can link this draft to an existing case instead of creating a duplicate, or proceed and confirm it as a brand-new case.
+        </p>
+
+        <div class="dup-candidate-list">
+          @for (c of duplicateCandidates(); track c.id) {
+            <button class="dup-candidate-card" [class.selected]="selectedDuplicateId() === c.id" (click)="selectDuplicate(c.id)">
+              <div class="dup-candidate-check">
+                <mat-icon>{{ selectedDuplicateId() === c.id ? 'radio_button_checked' : 'radio_button_unchecked' }}</mat-icon>
+              </div>
+              <div class="dup-candidate-body">
+                <div class="dup-candidate-head">
+                  <span class="dup-case-chip">{{ c.id }}</span>
+                  @if (c.similarity) { <span class="dup-similar-chip"><mat-icon>auto_awesome</mat-icon> Similar</span> }
+                </div>
+                <div class="dup-candidate-subject">{{ c.subject || '(no subject)' }}</div>
+                <div class="dup-candidate-meta">
+                  <span><mat-icon>person_outline</mat-icon> {{ c.senderName || c.senderEmail || '—' }}</span>
+                  <span><mat-icon>schedule</mat-icon> {{ formatDate(c.receivedAt) }}</span>
+                  @if (c.attachments) { <span><mat-icon>attach_file</mat-icon> Has attachments</span> }
+                </div>
+              </div>
+            </button>
+          }
+        </div>
+
+        @if (selectedDuplicateId()) {
+          <div class="dup-compare-panel">
+            <div class="dup-compare-head">
+              <mat-icon>fact_check</mat-icon> Compare Details — {{ selectedDuplicateId() }}
+            </div>
+
+            @if (candidateDetailLoading()) {
+              <div class="dup-compare-loading"><mat-spinner diameter="18"></mat-spinner> Loading case details…</div>
+            } @else if (candidateDetailError()) {
+              <div class="dup-compare-error"><mat-icon>error_outline</mat-icon> {{ candidateDetailError() }}</div>
+            } @else if (candidateDetail(); as cd) {
+              @if (!cd.caseData.customerInfoData?.length) {
+                <div class="dup-compare-empty">No detail fields captured on this case yet</div>
+              } @else {
+                <div class="dup-compare-rows">
+                  @for (row of cd.caseData.customerInfoData; track $index) {
+                    <div class="dup-compare-row">
+                      <div class="dup-compare-field"><label>Name</label><span>{{ row.name || '—' }}</span></div>
+                      <div class="dup-compare-field"><label>CNIC</label><span>{{ row.cnicNumber || '—' }}</span></div>
+                      <div class="dup-compare-field"><label>Contact</label><span>{{ row.contactNumber || '—' }}</span></div>
+                      <div class="dup-compare-field"><label>Account</label><span>{{ row.accountNumber || '—' }}</span></div>
+                    </div>
+                  }
+                </div>
+              }
+            }
+          </div>
+
+          <div class="dup-link-field">
+            <label class="assign-label">Remarks (optional)</label>
+            <textarea class="assign-select" rows="2" [(ngModel)]="linkRemarks" placeholder="Why this looks like the same case…"></textarea>
+          </div>
+        }
+      </div>
+
+      <div class="modal-footer dup-footer">
+        <button class="mf-btn ghost" (click)="closeDuplicateModal()">Cancel</button>
+        <button class="mf-btn ghost" (click)="proceedAsNewAnyway()" [disabled]="confirming()">
+          <mat-icon>add_circle</mat-icon> Confirm as New Anyway
+        </button>
+        <button class="mf-btn red" (click)="linkToSelectedDuplicate()" [disabled]="!selectedDuplicateId() || linkingCase()">
+          @if (linkingCase()) {
+            <mat-spinner diameter="16"></mat-spinner> Linking…
+          } @else {
+            <mat-icon>link</mat-icon> Link to Selected Case
+          }
+        </button>
+      </div>
+    </div>
+  }
 
   <!-- ═══ Upload Confirm Modal ═══ -->
   @if (showUploadConfirm()) {

@@ -11,10 +11,11 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { HttpClient } from '@angular/common/http';
 import { DomSanitizer, SafeResourceUrl, SafeHtml } from '@angular/platform-browser';
 import { catchError, of } from 'rxjs';
-import { DraftDetailService, AttachmentItem, LeaRequester, LeaSubject, UpdateCustomerInfo, UpdateCasePayload, UpdateCaseAttachment, MovementEntry, MovementResponse, MovementChange } from './draft-detail.service';
+import { DraftDetailService, AttachmentItem, LeaRequester, LeaSubject, UpdateCustomerInfo, UpdateCasePayload, UpdateCaseAttachment, MovementEntry, MovementResponse, MovementChange, DuplicateCandidate, CaseCategory, CaseSubcategory, EmailAddressee } from './draft-detail.service';
 import { environment } from '../../../../environments/environment';
 import { IdentifierParserService, ClassifiedType } from '../../cases/case-details/identifier-parser.service';
 import { AuthService } from '../../../core/services/auth.service';
+import { CasesService } from '../../cases/cases.service';
 
 // ── Selection Tray ───────────────────────────────────────────────────────────
 export interface TrayItem {
@@ -83,6 +84,7 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
   private http        = inject(HttpClient);
   private parser      = inject(IdentifierParserService);
   private authService  = inject(AuthService);
+  private casesService = inject(CasesService);
   private base        = environment.apiBaseUrl;
 
   readonly detail             = this.svc.detail;
@@ -123,6 +125,100 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
 
   // ── LEA: Subjects ──────────────────────────────────────────────────────────
   subjects = signal<Subject[]>([]);
+
+  // ── Case Category → Subcategory (real endpoints) ────────────────────────────
+  readonly categories        = this.svc.categories;
+  readonly categoriesLoading = this.svc.categoriesLoading;
+  readonly subcategories        = this.svc.subcategories;
+  readonly subcategoriesLoading = this.svc.subcategoriesLoading;
+  selectedCategoryId    = signal<number | null>(null);
+  selectedSubcategoryId = signal<number | null>(null);
+  readonly tatValue = computed(() => {
+    const id = this.selectedSubcategoryId();
+    return this.subcategories().find(s => s.id === id)?.tat ?? null;
+  });
+
+  onCategoryChange(value: string): void {
+    const id = value ? Number(value) : null;
+    this.selectedCategoryId.set(id);
+    this.selectedSubcategoryId.set(null);
+    this.svc.subcategories.set([]);
+    this.markDirty();
+    if (id != null) this.svc.loadSubcategories(id).subscribe();
+  }
+
+  onSubcategoryChange(value: string): void {
+    this.selectedSubcategoryId.set(value ? Number(value) : null);
+    this.markDirty();
+  }
+
+  // ── Email conversation thread (real endpoint) ───────────────────────────────
+  emailUserId = signal('zaameer@octans.ai'); // configurable — user can change who the thread is fetched as
+  editingEmailUserId = false;
+  readonly emailThread        = this.svc.emailThread;
+  readonly emailThreadLoading = this.svc.emailThreadLoading;
+  readonly emailThreadError   = this.svc.emailThreadError;
+  expandedMessageIds = signal<Set<string>>(new Set());
+
+  loadEmailThread(force = false): void {
+    const conversationId = this.detail()?.emailData?.conversationId;
+    if (!conversationId) return;
+    this.svc.loadEmailThread(this.emailUserId(), conversationId, force).subscribe(() => {
+      // Expand only the most recent message by default, like Outlook's reading pane
+      const thread = this.emailThread();
+      if (thread.length) this.expandedMessageIds.set(new Set([thread[thread.length - 1].id]));
+    });
+  }
+
+  applyEmailUserId(value: string): void {
+    this.emailUserId.set(value.trim() || 'zaameer@octans.ai');
+    this.editingEmailUserId = false;
+    this.loadEmailThread(true);
+  }
+
+  toggleMessageExpanded(id: string): void {
+    this.expandedMessageIds.update(set => {
+      const next = new Set(set);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  }
+
+  /** Strips HTML down to readable plain text — keeps the existing drag/highlight pipeline working unchanged */
+  stripHtmlToText(html: string): string {
+    if (!html) return '';
+    const div = document.createElement('div');
+    div.innerHTML = html
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/(p|div|tr|li)>/gi, '\n')
+      .replace(/<hr\s*\/?>/gi, '\n────────────────────────────\n');
+    const text = (div.textContent ?? '').replace(/\n{3,}/g, '\n\n').trim();
+    return text;
+  }
+
+  recipientNames(list: EmailAddressee[] | undefined): string {
+    return (list ?? []).map(r => r.emailAddress?.name || r.emailAddress?.address).join(', ');
+  }
+
+  /** Sanitized HTML render of a thread message body — for the "Message" view */
+  private sanitizedBodyCache = new Map<string, SafeHtml>();
+  safeMessageHtml(html: string): SafeHtml {
+    let cached = this.sanitizedBodyCache.get(html);
+    if (!cached) {
+      cached = this.sanitizer.bypassSecurityTrustHtml(html || '');
+      this.sanitizedBodyCache.set(html, cached);
+    }
+    return cached;
+  }
+
+  /** 'message' = rendered HTML (read-only), 'text' = plain extracted text (draggable/highlighted) */
+  messageViewMode = signal<Record<string, 'message' | 'text'>>({});
+  setMessageViewMode(id: string, mode: 'message' | 'text'): void {
+    this.messageViewMode.update(m => ({ ...m, [id]: mode }));
+  }
+  getMessageViewMode(id: string): 'message' | 'text' {
+    return this.messageViewMode()[id] ?? 'message';
+  }
 
   // ── LEA: readiness gate ────────────────────────────────────────────────────
   readonly requesterReady = computed(() => this.requester().name.trim().length > 0);
@@ -230,6 +326,7 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.caseNo = this.route.snapshot.paramMap.get('caseNo') ?? '';
     this.svc.load(this.caseNo);
+    this.svc.loadCategories().subscribe();
 
     const interval = setInterval(() => {
       const d = this.detail();
@@ -240,6 +337,7 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
         // away and back would silently discard the user's edits.
         const restored = this.restoreFromSession();
         if (!restored) this.seedFromApi(d);
+        this.loadEmailThread();
       }
     }, 100);
   }
@@ -281,6 +379,16 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
     // Designation/Agency/Reference stay empty until the user fills them in.
     if (d.caseData.requester) {
       this.requester.update(r => ({ ...r, name: r.name || d.caseData.requester! }));
+    }
+
+    // Category → Subcategory: seed from whatever the detail response already
+    // carries, and fetch the matching subcategory list so the dropdown shows
+    // the right options (and the saved selection resolves inside them).
+    if (d.caseData.categoryId != null) {
+      this.selectedCategoryId.set(d.caseData.categoryId);
+      this.svc.loadSubcategories(d.caseData.categoryId).subscribe(() => {
+        if (d.caseData.subCategoryId != null) this.selectedSubcategoryId.set(d.caseData.subCategoryId);
+      });
     }
   }
 
@@ -1030,6 +1138,8 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
         customerInfoData: this.buildCustomerInfoData(),
         attachments, // new, not-yet-uploaded files — sent as base64 bytes,
                      // uploaded in the same call as the rest of the form
+        categoryId: this.selectedCategoryId() ?? undefined,
+        subCategoryId: this.selectedSubcategoryId() ?? undefined,
       },
       performedBy: this.authService.user()?.name ?? 'Unknown',
     };
@@ -1079,6 +1189,9 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
             hasPending ? 'Changes and attachments saved' : 'Changes saved',
             'Close', { duration: 2200, panelClass: ['snack-success'] }
           );
+
+          this.movementLoaded.set(false); // force History to refetch — a save just added a new movement entry
+          if (this.activeTab === 'activity') this.loadMovementHistory(true);
         } else {
           if (hasPending) {
             // Keep staged files so nothing is lost — mark them errored, retryable
@@ -1149,20 +1262,129 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
 
   goBack(): void { this.router.navigate(['/draft-cases']); }
 
+  // ── Quick productivity: Ctrl/Cmd+S saves, copy case number to clipboard ──────
+  caseNoCopied = signal(false);
+
+  @HostListener('document:keydown', ['$event'])
+  onKeydownShortcut(event: KeyboardEvent): void {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+      event.preventDefault();
+      if (this.isDirty() && !this.saving()) this.saveChanges();
+    }
+  }
+
+  copyCaseNumber(caseNo: string): void {
+    navigator.clipboard?.writeText(caseNo).then(() => {
+      this.caseNoCopied.set(true);
+      setTimeout(() => this.caseNoCopied.set(false), 1600);
+    });
+  }
+
+  statusIcon(status: string): string {
+    const map: Record<string, string> = {
+      DRAFT: 'edit_note', OPEN: 'radio_button_unchecked', CONFIRMED: 'check_circle',
+      ROUTED: 'call_split', PENDING: 'hourglass_empty', IN_PROGRESS: 'autorenew',
+      COMPLETED: 'task_alt', CLOSED: 'lock', BREACHED: 'warning', REJECTED: 'cancel', LINKED: 'link',
+    };
+    return map[status] ?? 'circle';
+  }
+
   readonly confirming = this.svc.confirming;
 
+  // ── Duplicate/similarity check + linking ────────────────────────────────────
+  readonly checkingDuplicates = this.svc.checkingDuplicates;
+  readonly linkingCase        = this.svc.linking;
+  showDuplicateModal = signal(false);
+  duplicateCandidates = signal<DuplicateCandidate[]>([]);
+  selectedDuplicateId = signal<string | null>(null);
+  linkRemarks = '';
+
+  /** Entry point for the "Confirm as New Case" button — runs a duplicate check first */
   confirmAsNew(): void {
     if (this.viewMode() === 'LEA' && !this.isReadyToConfirm()) {
       this.snackBar.open('Complete the required fields before confirming', 'Close', { duration: 3000 });
       return;
     }
 
+    this.svc.checkDuplicates(this.caseNo).subscribe(res => {
+      console.log('[duplicate check] caseNo:', this.caseNo, 'response:', res, 'error:', this.svc.duplicateCheckError());
+
+      if (res && res.data?.length > 0) {
+        this.duplicateCandidates.set(res.data);
+        this.selectedDuplicateId.set(null);
+        this.linkRemarks = '';
+        this.showDuplicateModal.set(true);
+      } else {
+        if (!res) {
+          // Show the REAL failure reason, not a generic message — makes misconfigured
+          // endpoints/auth/CORS issues visible instead of silently proceeding.
+          const reason = this.svc.duplicateCheckError() ?? 'unknown error';
+          this.snackBar.open(`Duplicate check failed (${reason}) — proceeding anyway`, 'Close', { duration: 4000 });
+        }
+        this.doConfirmAsNew();
+      }
+    });
+  }
+
+  closeDuplicateModal(): void { this.showDuplicateModal.set(false); }
+
+  readonly candidateDetail        = this.svc.candidateDetail;
+  readonly candidateDetailLoading = this.svc.candidateDetailLoading;
+  readonly candidateDetailError   = this.svc.candidateDetailError;
+
+  selectDuplicate(id: string): void {
+    const wasSelected = this.selectedDuplicateId() === id;
+    this.selectedDuplicateId.set(wasSelected ? null : id);
+    this.svc.candidateDetail.set(null);
+    if (!wasSelected) {
+      this.svc.loadConfirmedCaseDetail(id).subscribe();
+    }
+  }
+
+  /** User reviewed the suggestions and wants to proceed as a brand-new case anyway */
+  proceedAsNewAnyway(): void {
+    this.showDuplicateModal.set(false);
+    this.doConfirmAsNew();
+  }
+
+  /** User picked a candidate — link this draft to it instead of creating a new case */
+  linkToSelectedDuplicate(): void {
+    const targetCaseNo = this.selectedDuplicateId();
+    if (!targetCaseNo) {
+      this.snackBar.open('Select a case to link to', 'Close', { duration: 2200 });
+      return;
+    }
+
+    this.svc.linkCase(this.caseNo, {
+      targetCaseNo,
+      performedBy: this.authService.user()?.name ?? 'Unknown',
+      remarks: this.linkRemarks,
+    }).subscribe(res => {
+      if (res) {
+        try { sessionStorage.removeItem(this.sessionKey()); } catch { /* ignore */ }
+        this.showDuplicateModal.set(false);
+        this.snackBar.open(`${this.caseNo} linked to ${targetCaseNo}`, 'Close', {
+          duration: 3500, panelClass: ['snack-success'],
+        });
+        this.casesService.loadConfirmedCases(true).subscribe();
+        this.goBack();
+      } else {
+        this.snackBar.open(this.svc.linkError() ?? 'Failed to link case', 'Close', {
+          duration: 4500, panelClass: ['snack-error'],
+        });
+      }
+    });
+  }
+
+  /** The actual confirm-as-new-case call, run either directly (no duplicates) or after the user opts to proceed anyway */
+  private doConfirmAsNew(): void {
     this.svc.confirmCaseStatus(this.caseNo, this.authService.user()?.name ?? 'Unknown').subscribe(res => {
       if (res) {
         try { sessionStorage.removeItem(this.sessionKey()); } catch { /* ignore */ }
         this.snackBar.open(`${this.caseNo} confirmed — moved to Confirmed Cases`, 'Close', {
           duration: 3500, panelClass: ['snack-success'],
         });
+        this.casesService.loadConfirmedCases(true).subscribe(); // the confirmed-cases list was stale otherwise
         this.goBack();
       } else {
         this.snackBar.open(this.svc.confirmError() ?? 'Failed to confirm case', 'Close', {
@@ -1184,6 +1406,25 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
       hour: '2-digit', minute: '2-digit', hour12: true,
     });
   }
+
+  /** "5 minutes ago" / "3 hours ago" / "2 days ago" — falls back to a short date past 7 days */
+  relativeTime(iso: string | undefined | null): string {
+    if (!iso) return '—';
+    const then = new Date(iso).getTime();
+    if (isNaN(then)) return '—';
+    const diffMs = Date.now() - then;
+    const min = Math.floor(diffMs / 60000);
+    if (min < 1) return 'just now';
+    if (min < 60) return `${min} minute${min === 1 ? '' : 's'} ago`;
+    const hr = Math.floor(min / 60);
+    if (hr < 24) return `${hr} hour${hr === 1 ? '' : 's'} ago`;
+    const day = Math.floor(hr / 24);
+    if (day < 7) return `${day} day${day === 1 ? '' : 's'} ago`;
+    return new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  }
+
+  /** Most recent movement entry's actor — used for "Edited X ago by <name>" */
+  readonly lastEditedBy = computed(() => this.movementHistory()[0]?.performedBy ?? null);
 
   priorityClass(p: string): string {
     return { HIGH: 'pri-high', NORMAL: 'pri-normal', LOW: 'pri-low' }[p] ?? 'pri-normal';

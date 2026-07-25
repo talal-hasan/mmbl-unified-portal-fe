@@ -7,11 +7,16 @@
         <mat-icon>arrow_back</mat-icon>
       </button>
       <h1 class="cd-case-number">{{ caseNo }}</h1>
+      <button class="copy-case-btn" (click)="copyCaseNumber(caseNo)" matTooltip="Copy case number">
+        <mat-icon>{{ caseNoCopied() ? 'check' : 'content_copy' }}</mat-icon>
+      </button>
       <ng-container *ngIf="confirmedDetail() as d">
         <span class="priority-chip {{ priorityClass(d.priority) }}">
           <mat-icon>flag</mat-icon> {{ priorityLabel(d.priority) }}
         </span>
-        <span class="status-chip">{{ d.caseStatus }}</span>
+        <span class="status-chip status-{{ d.caseStatus }}">
+          <mat-icon>{{ statusIcon(d.caseStatus) }}</mat-icon>{{ d.caseStatus }}
+        </span>
       </ng-container>
       <div class="cd-clipboard" *ngIf="clipboardItems.length > 0">
         <mat-icon>content_paste</mat-icon>
@@ -44,23 +49,33 @@
     </div>
   </div>
 
-  <!-- ═══════════════ CASE TITLE HEADER — matches draft-detail's .dd-header ═══════════════ -->
+  <!-- ═══════════════ CASE TITLE HEADER — compact enterprise summary panel ═══════════════ -->
   <div class="dd-header" *ngIf="confirmedDetail() as d">
+    <div class="dd-header-stats">
+      <div class="dd-stat dd-stat-avatar">
+        <span class="dd-avatar">{{ (d.assignedTo || 'UN').slice(0,2).toUpperCase() }}</span>
+        <span class="dd-stat-inner">
+          <span class="dd-stat-value">{{ d.assignedTo || '— Unassigned —' }}</span>
+          <span class="dd-stat-sub">{{ d.currentDepartment || d.initiatorDepartment || 'Operations' }} · Active {{ relativeTime(d.caseData.updatedAt) }}</span>
+        </span>
+      </div>
+      <div class="dd-stat" *ngIf="tatValue() != null">
+        <span class="dd-stat-label">TAT</span>
+        <span class="dd-stat-value">{{ tatValue() }} day{{ tatValue() === 1 ? '' : 's' }}</span>
+      </div>
+    </div>
     <div class="dd-header-main">
       <h1 class="dd-title">{{ caseTitle }}</h1>
       <p class="dd-meta">
+        <mat-icon class="dd-source-icon" matTooltip="Source: Email">mail_outline</mat-icon>
         <mat-icon>person_outline</mat-icon> From: {{ d.emailData?.sender || '—' }}
         <span class="sep">·</span>
-        <mat-icon>schedule</mat-icon> Created: {{ formatDate(d.caseData.createdAt) }}
+        <mat-icon>schedule</mat-icon>
+        <span [matTooltip]="formatDate(d.caseData.createdAt)">Created {{ relativeTime(d.caseData.createdAt) }}</span>
         <span class="sep" *ngIf="d.caseData.updatedAt !== d.caseData.createdAt">·</span>
         <mat-icon *ngIf="d.caseData.updatedAt !== d.caseData.createdAt">update</mat-icon>
-        <ng-container *ngIf="d.caseData.updatedAt !== d.caseData.createdAt">Updated: {{ formatDate(d.caseData.updatedAt) }}</ng-container>
+        <span *ngIf="d.caseData.updatedAt !== d.caseData.createdAt" [matTooltip]="formatDate(d.caseData.updatedAt)">Edited {{ relativeTime(d.caseData.updatedAt) }}{{ lastEditedBy() ? ' by ' + lastEditedBy() : '' }}</span>
       </p>
-    </div>
-    <div class="dd-header-badges">
-      <span class="assigned-badge" *ngIf="d.assignedTo">
-        <mat-icon>person</mat-icon> {{ d.assignedTo }}
-      </span>
     </div>
   </div>
 
@@ -365,7 +380,7 @@
   <div class="modal-overlay" *ngIf="showRouteDialog()" (click)="closeRouteDialog()"></div>
   <div class="modal-card" *ngIf="showRouteDialog()" (click)="$event.stopPropagation()">
     <div class="modal-head">
-      <div class="modal-icon-wrap indigo"><mat-icon>call_split</mat-icon></div>
+      <div class="modal-icon-wrap red"><mat-icon>call_split</mat-icon></div>
       <div class="modal-head-text">
         <h3>Route to Department</h3>
         <p>Move this case's ownership to another department</p>
@@ -374,6 +389,11 @@
     </div>
 
     <div class="modal-body">
+      <div class="assign-dept-field">
+        <label class="assign-label">Current Department</label>
+        <input class="assign-select" type="text" [value]="confirmedDetail()?.currentDepartment || '—'" readonly />
+      </div>
+
       <div class="assign-dept-field">
         <label class="assign-label">Destination Department</label>
         <select class="assign-select" [(ngModel)]="routeDestinationDept">
@@ -390,7 +410,7 @@
 
     <div class="modal-footer">
       <button class="mf-btn ghost" (click)="closeRouteDialog()">Cancel</button>
-      <button class="mf-btn indigo" (click)="submitRoute()" [disabled]="!routeDestinationDept || routeSubmitting()">
+      <button class="mf-btn red" (click)="submitRoute()" [disabled]="!routeDestinationDept || routeSubmitting()">
         <mat-icon>call_split</mat-icon> {{ routeSubmitting() ? 'Routing…' : 'Route Case' }}
       </button>
     </div>
@@ -400,7 +420,7 @@
   <div class="modal-overlay" *ngIf="showCloseDialog()" (click)="closeCloseDialog()"></div>
   <div class="modal-card" *ngIf="showCloseDialog()" (click)="$event.stopPropagation()">
     <div class="modal-head">
-      <div class="modal-icon-wrap indigo"><mat-icon>task_alt</mat-icon></div>
+      <div class="modal-icon-wrap red"><mat-icon>task_alt</mat-icon></div>
       <div class="modal-head-text">
         <h3>Close Case</h3>
         <p>Mark this case as resolved and closed</p>
@@ -417,7 +437,7 @@
 
     <div class="modal-footer">
       <button class="mf-btn ghost" (click)="closeCloseDialog()">Cancel</button>
-      <button class="mf-btn indigo" (click)="submitClose()" [disabled]="closingCase()">
+      <button class="mf-btn red" (click)="submitClose()" [disabled]="closingCase()">
         <mat-icon>task_alt</mat-icon> {{ closingCase() ? 'Closing…' : 'Mark Resolved & Closed' }}
       </button>
     </div>
@@ -447,7 +467,7 @@
             </div>
             <div class="field-row">
               <span class="field-label">Status</span>
-              <span class="field-value"><span class="status-chip">{{ d.caseStatus }}</span></span>
+              <span class="field-value"><span class="status-chip status-{{ d.caseStatus }}"><mat-icon>{{ statusIcon(d.caseStatus) }}</mat-icon>{{ d.caseStatus }}</span></span>
             </div>
             <div class="field-row">
               <span class="field-label">Priority</span>
@@ -487,13 +507,16 @@
           <h3 class="cd-card-title"><mat-icon>checklist</mat-icon> Field Readiness</h3>
           <div class="readiness-pills">
             <span class="readiness-pill" [class.ready]="requesterReady()">
-              <mat-icon>{{ requesterReady() ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon> Requester
+              <mat-icon>{{ requesterReady() ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+              Requester <em>{{ requesterReady() ? '· Completed' : '· Pending' }}</em>
             </span>
             <span class="readiness-pill" [class.ready]="selectedActionTypes().size > 0">
-              <mat-icon>{{ selectedActionTypes().size > 0 ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon> Action
+              <mat-icon>{{ selectedActionTypes().size > 0 ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+              Action <em>{{ selectedActionTypes().size > 0 ? '· Completed' : '· Pending' }}</em>
             </span>
             <span class="readiness-pill" [class.ready]="subjectsReady()">
-              <mat-icon>{{ subjectsReady() ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon> Details
+              <mat-icon>{{ subjectsReady() ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+              Details <em>{{ subjectsReady() ? '· Completed' : '· Pending' }}</em>
             </span>
           </div>
         </div>
@@ -559,6 +582,35 @@
                     (input)="updateOtherActionDescription($any($event.target).value)"
                     placeholder="Describe the requested action"></textarea>
         }
+      </div>
+
+      <!-- Case Classification card -->
+      <div class="cd-card">
+        <h3 class="cd-card-title"><mat-icon>category</mat-icon> Case Classification</h3>
+        <div class="req-grid">
+          <div class="req-field">
+            <label>Category</label>
+            <select class="req-input" [ngModel]="selectedCategoryId()" (ngModelChange)="onCategoryChange($event)" [disabled]="categoriesLoading()">
+              <option [ngValue]="null">{{ categoriesLoading() ? 'Loading…' : '— Select category —' }}</option>
+              <option *ngFor="let cat of categories()" [ngValue]="cat.id">{{ cat.activityType }}</option>
+            </select>
+          </div>
+
+          <ng-container *ngIf="selectedCategoryId() != null">
+            <div class="req-field">
+              <label>Subcategory</label>
+              <select class="req-input" [ngModel]="selectedSubcategoryId()" (ngModelChange)="onSubcategoryChange($event)" [disabled]="subcategoriesLoading()">
+                <option [ngValue]="null">{{ subcategoriesLoading() ? 'Loading…' : '— Select subcategory —' }}</option>
+                <option *ngFor="let sub of subcategories()" [ngValue]="sub.id">{{ sub.activitySubType }}</option>
+              </select>
+            </div>
+
+            <div class="req-field">
+              <label>TAT</label>
+              <input class="req-input" type="text" [value]="tatValue() != null ? (tatValue() + ' day' + (tatValue() === 1 ? '' : 's')) : '—'" readonly />
+            </div>
+          </ng-container>
+        </div>
       </div>
 
       <!-- Subjects card -->
@@ -712,176 +764,43 @@
     <div class="cd-right">
       <mat-tab-group class="cd-tabs" (selectedIndexChange)="onCdTabChange($event)">
 
-        <!-- Activity -->
-        <mat-tab label="Activity">
+        <!-- Linked Cases (draft cases linked to this confirmed case) -->
+        <mat-tab>
+          <ng-template mat-tab-label>
+            <mat-icon class="linked-tab-icon">link</mat-icon> Linked Cases
+            <span class="linked-tab-badge" *ngIf="(confirmedDetail()?.linkedCaseNos?.length ?? 0) > 0">{{ confirmedDetail()?.linkedCaseNos?.length }}</span>
+          </ng-template>
           <div class="tab-content">
-            <div class="tab-header"><h3>TIMELINE</h3></div>
-            <div class="activity-list">
-              <div class="activity-item" *ngFor="let activity of activities" [class.email-activity]="activity.type === 'email'">
-                <div class="activity-avatar" [style.background-color]="activity.color">
-                  <mat-icon *ngIf="activity.type === 'email'" class="activity-type-icon">email</mat-icon>
-                  <span *ngIf="activity.type !== 'email'">{{ activity.initials }}</span>
-                </div>
-                <div class="activity-details">
-                  <div class="activity-action"><strong>{{ activity.user }}</strong> {{ activity.action }}</div>
-                  <div class="activity-timestamp">{{ activity.timestamp }}</div>
+            <div class="tab-header"><h3>LINKED DRAFT CASES</h3></div>
+            <p class="workspace-context">
+              <ng-container *ngIf="(confirmedDetail()?.linkedCaseNos?.length ?? 0) > 0; else noLinked">
+                {{ confirmedDetail()?.linkedCaseNos?.length }} draft case{{ confirmedDetail()?.linkedCaseNos?.length === 1 ? '' : 's' }} linked
+              </ng-container>
+              <ng-template #noLinked>No draft cases linked</ng-template>
+            </p>
 
-                  <div class="email-thread" *ngIf="activity.type === 'email' && activity.emailData">
-                    <div class="email-preview" (click)="toggleEmailThread(activity)">
-                      <div class="email-header-row">
-                        <div class="email-recipients">
-                          <mat-icon>{{ activity.emailData.direction === 'sent' ? 'send' : 'inbox' }}</mat-icon>
-                          <span class="recipient-label">{{ activity.emailData.direction === 'sent' ? 'To:' : 'From:' }}</span>
-                          <span class="recipient-names">{{ activity.emailData.recipients }}</span>
-                        </div>
-                        <mat-icon class="expand-icon">{{ activity.expanded ? 'expand_less' : 'expand_more' }}</mat-icon>
-                      </div>
-                      <div class="email-subject">
-                        <mat-icon *ngIf="activity.emailData.urgent" class="urgent-badge">priority_high</mat-icon>
-                        {{ activity.emailData.subject }}
-                      </div>
-                    </div>
-
-                    <div class="email-content-expanded" *ngIf="activity.expanded">
-                      <div class="email-meta">
-                        <div class="meta-row"><span class="meta-label">From:</span><span class="meta-value">{{ activity.emailData.from }}</span></div>
-                        <div class="meta-row"><span class="meta-label">To:</span><span class="meta-value">{{ activity.emailData.to }}</span></div>
-                        <div class="meta-row" *ngIf="activity.emailData.cc"><span class="meta-label">CC:</span><span class="meta-value">{{ activity.emailData.cc }}</span></div>
-                        <div class="meta-row"><span class="meta-label">Date:</span><span class="meta-value">{{ activity.timestamp }}</span></div>
-                      </div>
-                      <div class="email-body">{{ activity.emailData.message }}</div>
-                      <div class="email-actions">
-                        <button mat-button (click)="replyToEmail(activity)" class="reply-btn"><mat-icon>reply</mat-icon> Reply</button>
-                        <button mat-button (click)="forwardEmail(activity)" class="forward-btn"><mat-icon>forward</mat-icon> Forward</button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </mat-tab>
-
-        <!-- Checklist -->
-        <mat-tab label="Checklist">
-          <div class="tab-content">
-            <div class="tab-header">
-              <h3>TASKS</h3>
-              <div class="tab-actions">
-                <button mat-raised-button color="primary" (click)="openNewChecklist()" *ngIf="!showChecklistPanel"><mat-icon>add_circle_outline</mat-icon> New Checklist</button>
-              </div>
-            </div>
-            <div class="task-content-wrapper">
-              <div class="task-main-section" [class.with-panel]="showChecklistPanel">
-                <div class="checklist-section" *ngIf="checklists.length > 0">
-                  <div class="checklist-item" *ngFor="let item of checklists">
-                    <mat-checkbox [(ngModel)]="item.completed" (change)="onChecklistChange()">{{ item.name }}</mat-checkbox>
-                  </div>
-                </div>
-                <div class="empty-state" *ngIf="checklists.length === 0 && !showChecklistPanel">
-                  <mat-icon>checklist</mat-icon><p>No checklist items yet</p>
-                </div>
-              </div>
-              <div class="checklist-side-panel" *ngIf="showChecklistPanel">
-                <div class="panel-header">
-                  <h3>New Checklist</h3>
-                  <button mat-icon-button (click)="closeChecklistPanel()"><mat-icon>close</mat-icon></button>
-                </div>
-                <div class="panel-content">
-                  <p class="panel-description">Select a checklist template</p>
-                  <div class="template-options">
-                    <div class="template-card" [class.selected]="selectedChecklistTemplate === 'basic'" (click)="selectChecklistTemplate('basic')"><mat-icon>checklist</mat-icon><h4>Basic Checklist</h4><p>Simple task list</p></div>
-                    <div class="template-card" [class.selected]="selectedChecklistTemplate === 'hvac'" (click)="selectChecklistTemplate('hvac')"><mat-icon>settings</mat-icon><h4>HVAC Maintenance</h4><p>HVAC specific tasks</p></div>
-                    <div class="template-card" [class.selected]="selectedChecklistTemplate === 'safety'" (click)="selectChecklistTemplate('safety')"><mat-icon>shield</mat-icon><h4>Safety Inspection</h4><p>Safety checks</p></div>
-                    <div class="template-card" [class.selected]="selectedChecklistTemplate === 'custom'" (click)="selectChecklistTemplate('custom')"><mat-icon>add_circle_outline</mat-icon><h4>Custom</h4><p>Create from scratch</p></div>
-                  </div>
-                </div>
-                <div class="panel-footer">
-                  <button mat-button (click)="closeChecklistPanel()">Cancel</button>
-                  <button mat-raised-button color="primary" (click)="createChecklist()" [disabled]="!selectedChecklistTemplate">Create</button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </mat-tab>
-
-        <!-- Files (real API: GET /cases/attachments/{caseNo}) -->
-        <mat-tab label="Files">
-          <div class="tab-content">
-            <div class="tab-header">
-              <h3>ATTACHMENTS <span class="file-count">{{ attachments().length }}</span></h3>
-              <div class="tab-actions">
-                <button class="upload-btn" (click)="triggerAttachmentUpload()">
-                  <mat-icon>upload</mat-icon> Upload
-                </button>
-              </div>
+            <div class="linked-parent-banner" *ngIf="(confirmedDetail()?.linkedCaseNos?.length ?? 0) > 0">
+              <mat-icon>account_tree</mat-icon>
+              <span>This case is a <strong>parent case</strong> — one or more draft cases have been linked to it instead of being confirmed separately.</span>
             </div>
 
-            <div class="task-content-wrapper">
-              <div class="task-main-section" [class.with-panel]="selectedAttachmentApi()">
+            <div class="empty-state linked-empty" *ngIf="!confirmedDetail()?.linkedCaseNos?.length">
+              <mat-icon>link_off</mat-icon>
+              <p>No draft cases linked to this one yet</p>
+              <span class="empty-hint">Cases get linked from a draft case's duplicate-check step during confirmation</span>
+            </div>
 
-                <div class="empty-state" *ngIf="attachmentsLoading()">
-                  <mat-icon>hourglass_empty</mat-icon><p>Loading attachments…</p>
-                </div>
-
-                <div class="file-list" *ngIf="!attachmentsLoading() && !selectedAttachmentApi() && attachments().length > 0">
-                  <div class="file-item" *ngFor="let att of attachments()">
-                    <div class="file-row-main" (click)="selectAttachmentApi(att)">
-                      <mat-icon class="file-icon">{{ getApiFileIcon(att) }}</mat-icon>
-                      <div class="file-info">
-                        <div class="file-name">{{ getApiFileName(att) }}</div>
-                        <div class="file-meta" *ngIf="att.sizeBytes">{{ formatBytes(att.sizeBytes) }}</div>
-                      </div>
-                      <mat-icon class="view-icon">chevron_right</mat-icon>
-                    </div>
+            <div class="linked-case-list" *ngIf="confirmedDetail()?.linkedCaseNos?.length">
+              <button class="linked-case-card" *ngFor="let caseNo of confirmedDetail()?.linkedCaseNos" (click)="viewLinkedCase(caseNo)">
+                <div class="linked-case-icon"><mat-icon>description</mat-icon></div>
+                <div class="linked-case-body">
+                  <div class="linked-case-head">
+                    <span class="dup-case-chip">{{ caseNo }}</span>
                   </div>
+                  <div class="linked-case-subject">Click to view case details</div>
                 </div>
-
-                <div class="attachment-viewer" *ngIf="selectedAttachmentApi() as att">
-                  <div class="viewer-header">
-                    <div class="viewer-title">
-                      <mat-icon>{{ getApiFileIcon(att) }}</mat-icon>
-                      <h4>{{ getApiFileName(att) }}</h4>
-                    </div>
-                    <button mat-icon-button (click)="closeAttachmentViewerApi()"><mat-icon>close</mat-icon></button>
-                  </div>
-
-                  <mat-tab-group [selectedIndex]="activeViewerTab === 'preview' ? 0 : 1" class="viewer-tabs">
-                    <mat-tab label="Preview">
-                      <div class="viewer-content">
-                        <div class="empty-state" *ngIf="previewLoading()">
-                          <mat-icon>hourglass_empty</mat-icon><p>Loading preview…</p>
-                        </div>
-                        <div class="empty-state" *ngIf="previewError()">
-                          <mat-icon>error_outline</mat-icon><p>{{ previewError() }}</p>
-                        </div>
-                        <div *ngIf="!previewLoading() && !previewError() && getRenderMode() === 'pdf' && previewBlobUrl() as url" class="pdf-viewer">
-                          <iframe [src]="url" class="pdf-frame"></iframe>
-                        </div>
-                        <div *ngIf="!previewLoading() && !previewError() && getRenderMode() === 'image' && previewBlobUrl() as url" class="image-viewer">
-                          <img [src]="url" [alt]="getApiFileName(att)" class="preview-image">
-                        </div>
-                        <div *ngIf="!previewLoading() && !previewError() && getRenderMode() === 'other'" class="empty-state">
-                          <mat-icon>insert_drive_file</mat-icon><p>No inline preview for this file type</p>
-                        </div>
-                      </div>
-                    </mat-tab>
-
-                    <mat-tab label="Text" *ngIf="att.extractedText">
-                      <div class="viewer-content" (mouseup)="onSelectableMouseUp($event, 'attachment:' + att.attachmentId)">
-                        <pre class="extracted-text"
-                             [attr.draggable]="true"
-                             (dragstart)="onDragStart($event, att.extractedText)"
-                             [innerHTML]="highlightedHtml(att.extractedText)"></pre>
-                      </div>
-                    </mat-tab>
-                  </mat-tab-group>
-                </div>
-
-                <div class="empty-state" *ngIf="!attachmentsLoading() && !selectedAttachmentApi() && attachments().length === 0">
-                  <mat-icon>folder_open</mat-icon><p>No files attached yet</p>
-                </div>
-              </div>
+                <mat-icon class="linked-case-chevron">chevron_right</mat-icon>
+              </button>
             </div>
           </div>
         </mat-tab>
@@ -890,6 +809,12 @@
         <mat-tab label="History">
           <div class="tab-content">
             <div class="tab-header"><h3>ROUTING &amp; UPDATE HISTORY</h3></div>
+            <p class="workspace-context">
+              <ng-container *ngIf="movementHistory().length > 0; else noHist">
+                {{ movementHistory().length }} activit{{ movementHistory().length === 1 ? 'y' : 'ies' }} recorded
+              </ng-container>
+              <ng-template #noHist>No activity recorded yet</ng-template>
+            </p>
 
             <div class="empty-state" *ngIf="movementLoading()">
               <mat-icon>hourglass_empty</mat-icon><p>Loading history…</p>
@@ -940,6 +865,102 @@
           </div>
         </mat-tab>
 
+        <!-- Files — same functionality/SCSS/button style as draft-detail's Files tab -->
+        <mat-tab label="Files">
+          <div class="tab-content">
+            <div class="files-panel">
+
+              <p class="workspace-context">
+                <ng-container *ngIf="attachments().length > 0; else noAtt">
+                  {{ attachments().length }} attachment{{ attachments().length === 1 ? '' : 's' }} uploaded
+                </ng-container>
+                <ng-template #noAtt>No attachments uploaded yet</ng-template>
+              </p>
+
+              <div class="files-toolbar">
+                <button class="upload-btn" (click)="triggerAttachmentUpload()">
+                  <mat-icon>upload</mat-icon> Upload Attachment(s)
+                </button>
+              </div>
+
+              <div class="att-loading" *ngIf="attachmentsLoading()">
+                <mat-spinner diameter="28"></mat-spinner>
+                <span>Loading attachments…</span>
+              </div>
+
+              <div class="att-error" *ngIf="draftSvc.attachmentsError() && !attachmentsLoading()">
+                <mat-icon>error_outline</mat-icon>
+                <span>{{ draftSvc.attachmentsError() }}</span>
+                <button (click)="draftSvc.loadAttachments(caseNo, true)">Retry</button>
+              </div>
+
+              <div class="att-empty" *ngIf="!attachmentsLoading() && !draftSvc.attachmentsError() && attachments().length === 0">
+                <mat-icon>folder_open</mat-icon>
+                <p>No attachments found</p>
+              </div>
+
+              <div class="att-list" *ngIf="!selectedAttachmentApi() && attachments().length > 0">
+                <div class="att-item" *ngFor="let att of attachments()" (click)="selectAttachmentApi(att)">
+                  <div class="att-icon"><mat-icon>{{ getApiFileIcon(att) }}</mat-icon></div>
+                  <div class="att-info">
+                    <span class="att-name">{{ getApiFileName(att) }}</span>
+                    <span class="att-hint">Click to preview</span>
+                  </div>
+                  <mat-icon class="att-chevron">chevron_right</mat-icon>
+                </div>
+              </div>
+
+              <div class="att-viewer" *ngIf="selectedAttachmentApi() as att">
+                <div class="viewer-topbar">
+                  <button class="viewer-back" (click)="closeAttachmentViewerApi()">
+                    <mat-icon>arrow_back</mat-icon>
+                  </button>
+                  <span class="viewer-filename">{{ getApiFileName(att) }}</span>
+                </div>
+
+                <div class="viewer-subtabs">
+                  <button class="subtab" [class.active]="activeViewerTab === 'preview'" (click)="activeViewerTab = 'preview'">Preview</button>
+                  <button class="subtab" *ngIf="att.extractedText" [class.active]="activeViewerTab === 'text'" (click)="activeViewerTab = 'text'">Extracted Text</button>
+                </div>
+
+                <div class="viewer-content" *ngIf="activeViewerTab === 'preview'">
+                  <div class="preview-loading" *ngIf="previewLoading()">
+                    <mat-spinner diameter="32"></mat-spinner>
+                    <span>Loading preview…</span>
+                  </div>
+
+                  <div class="no-preview" *ngIf="previewError() && !previewLoading()">
+                    <mat-icon>error_outline</mat-icon>
+                    <p>{{ previewError() }}</p>
+                  </div>
+
+                  <iframe *ngIf="!previewLoading() && !previewError() && previewBlobUrl() && getRenderMode() === 'pdf'" [src]="previewBlobUrl()" class="pdf-frame"></iframe>
+
+                  <img *ngIf="!previewLoading() && !previewError() && previewBlobUrl() && getRenderMode() === 'image'" [src]="previewBlobUrl()" [alt]="getApiFileName(att)" class="preview-image" />
+
+                  <div class="no-preview" *ngIf="!previewLoading() && !previewError() && previewBlobUrl() && getRenderMode() === 'other'">
+                    <mat-icon>description</mat-icon>
+                    <p>No inline preview available for this file type — check Extracted Text tab if available.</p>
+                  </div>
+                </div>
+
+                <div class="viewer-content" *ngIf="activeViewerTab === 'text' && att.extractedText">
+                  <p class="extracted-hint">
+                    <mat-icon>info_outline</mat-icon>
+                    Select text and drag it into an identifier field
+                  </p>
+                  <pre class="extracted-text-pre"
+                       [attr.draggable]="true"
+                       (dragstart)="onDragStart($event, att.extractedText)"
+                       (mouseup)="onSelectableMouseUp($event, getApiFileName(att))"
+                       [innerHTML]="highlightedHtml(att.extractedText)"></pre>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </mat-tab>
+
       </mat-tab-group>
     </div>
 
@@ -951,9 +972,6 @@
     <button mat-mini-fab color="primary" (click)="copyToClipboard()" matTooltip="Copy to clipboard"
             draggable="true" (dragstart)="onDragStart($event, selectedText)" (dragend)="onDragEnd()">
       <mat-icon>content_copy</mat-icon>
-    </button>
-    <button mat-mini-fab color="accent" (click)="addToChecklist()" matTooltip="Add to checklist">
-      <mat-icon>playlist_add</mat-icon>
     </button>
   </div>
 
