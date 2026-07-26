@@ -33,7 +33,7 @@ import { environment } from '../../../../environments/environment';
 import { Subject as LeaSubjectRow, TrayItem, LEA_ACTION_TYPES } from '../../draft-queue/draft-detail/draft-detail';
 import {
   DraftDetailService, AttachmentItem, LeaRequester,
-  UpdateCustomerInfo, UpdateCasePayload, UpdateCaseAttachment, DraftDetailData, CaseCategory, CaseSubcategory,
+  UpdateCustomerInfo, UpdateCasePayload, UpdateCaseAttachment, DraftDetailData, CaseCategory, CaseSubcategory, EmailAddressee, EmailThreadMessage,
 } from '../../draft-queue/draft-detail/draft-detail.service';
 
 type RequesterField = keyof LeaRequester;
@@ -254,6 +254,84 @@ export class CaseDetails implements OnInit {
   onSubcategoryChange(value: string): void {
     this.selectedSubcategoryId.set(value ? Number(value) : null);
     this.hasUnsavedChanges = true;
+  }
+
+  // ── Email conversation thread (real endpoint) ───────────────────────────────
+  emailUserId = signal('zaameer@octans.ai'); // configurable — user can change who the thread is fetched as
+  editingEmailUserId = false;
+  emailThread        = signal<EmailThreadMessage[]>([]);
+  emailThreadLoading  = signal(false);
+  emailThreadError    = signal<string | null>(null);
+  private emailThreadLoadedFor: string | null = null; // conversationId this was last fetched for
+  expandedMessageIds = signal<Set<string>>(new Set());
+
+  loadEmailThread(force = false): void {
+    const conversationId = this.confirmedDetail()?.emailData?.conversationId;
+    if (!conversationId) return;
+    if (this.emailThreadLoadedFor === conversationId && !force) return;
+
+    this.emailThreadLoading.set(true);
+    this.emailThreadError.set(null);
+    this.draftSvc.loadEmailThread(this.emailUserId(), conversationId).subscribe(res => {
+      this.emailThreadLoading.set(false);
+      if (res.messages) {
+        this.emailThread.set(res.messages);
+        this.emailThreadLoadedFor = conversationId;
+        if (res.messages.length) this.expandedMessageIds.set(new Set([res.messages[res.messages.length - 1].id]));
+      } else {
+        this.emailThreadError.set(res.error);
+      }
+    });
+  }
+
+  applyEmailUserId(value: string): void {
+    this.emailUserId.set(value.trim() || 'zaameer@octans.ai');
+    this.editingEmailUserId = false;
+    this.loadEmailThread(true);
+  }
+
+  toggleMessageExpanded(id: string): void {
+    this.expandedMessageIds.update(set => {
+      const next = new Set(set);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  }
+
+  /** Strips HTML down to readable plain text — feeds the highlight/drag pipeline */
+  stripHtmlToText(html: string): string {
+    if (!html) return '';
+    const div = document.createElement('div');
+    div.innerHTML = html
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/(p|div|tr|li)>/gi, '\n')
+      .replace(/<hr\s*\/?>/gi, '\n────────────────────────────\n');
+    const text = (div.textContent ?? '').replace(/\n{3,}/g, '\n\n').trim();
+    return text;
+  }
+
+  recipientNames(list: EmailAddressee[] | undefined): string {
+    return (list ?? []).map(r => r.emailAddress?.name || r.emailAddress?.address).join(', ');
+  }
+
+  /** Sanitized HTML render of a thread message body — for the "Message" view */
+  private sanitizedBodyCache = new Map<string, SafeHtml>();
+  safeMessageHtml(html: string): SafeHtml {
+    let cached = this.sanitizedBodyCache.get(html);
+    if (!cached) {
+      cached = this.sanitizer.bypassSecurityTrustHtml(html || '');
+      this.sanitizedBodyCache.set(html, cached);
+    }
+    return cached;
+  }
+
+  /** 'message' = rendered HTML (read-only), 'text' = plain extracted text (draggable/highlighted) */
+  messageViewMode = signal<Record<string, 'message' | 'text'>>({});
+  setMessageViewMode(id: string, mode: 'message' | 'text'): void {
+    this.messageViewMode.update(m => ({ ...m, [id]: mode }));
+  }
+  getMessageViewMode(id: string): 'message' | 'text' {
+    return this.messageViewMode()[id] ?? 'message';
   }
 
   readonly requesterReady = computed(() => this.requester().name.trim().length > 0);
@@ -861,6 +939,7 @@ Serial: TRN-2025-001`
     this.caseNo = this.route.snapshot.paramMap.get('caseNo') ?? '';
     this.loadConfirmedDetail();
     this.draftSvc.loadCategories().subscribe();
+    this.draftSvc.loadAttachments(this.caseNo); // Evidence is the default tab — load its data upfront
 
     // Existing initialization...
 
@@ -1245,8 +1324,9 @@ Serial: TRN-2025-001`
   // ── Right-panel tab lazy-loading (Linked Cases=0, History=1, Files=2) ──
   onCdTabChange(index: number): void {
     this.selectedTabIndex = index;
-    if (index === 1) this.loadMovementHistory();
-    if (index === 2) this.draftSvc.loadAttachments(this.caseNo);
+    if (index === 0) this.draftSvc.loadAttachments(this.caseNo);
+    if (index === 1) this.loadEmailThread();
+    if (index === 2) this.loadMovementHistory();
   }
 
   /** Stub — dedicated fetch-by-caseNo endpoint for linked case detail is coming later */

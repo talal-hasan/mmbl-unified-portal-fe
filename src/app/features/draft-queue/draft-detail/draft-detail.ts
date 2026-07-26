@@ -11,7 +11,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { HttpClient } from '@angular/common/http';
 import { DomSanitizer, SafeResourceUrl, SafeHtml } from '@angular/platform-browser';
 import { catchError, of } from 'rxjs';
-import { DraftDetailService, AttachmentItem, LeaRequester, LeaSubject, UpdateCustomerInfo, UpdateCasePayload, UpdateCaseAttachment, MovementEntry, MovementResponse, MovementChange, DuplicateCandidate, CaseCategory, CaseSubcategory, EmailAddressee } from './draft-detail.service';
+import { DraftDetailService, AttachmentItem, LeaRequester, LeaSubject, UpdateCustomerInfo, UpdateCasePayload, UpdateCaseAttachment, MovementEntry, MovementResponse, MovementChange, DuplicateCandidate, CaseCategory, CaseSubcategory, EmailAddressee, EmailThreadMessage } from './draft-detail.service';
 import { environment } from '../../../../environments/environment';
 import { IdentifierParserService, ClassifiedType } from '../../cases/case-details/identifier-parser.service';
 import { AuthService } from '../../../core/services/auth.service';
@@ -155,18 +155,29 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
   // ── Email conversation thread (real endpoint) ───────────────────────────────
   emailUserId = signal('zaameer@octans.ai'); // configurable — user can change who the thread is fetched as
   editingEmailUserId = false;
-  readonly emailThread        = this.svc.emailThread;
-  readonly emailThreadLoading = this.svc.emailThreadLoading;
-  readonly emailThreadError   = this.svc.emailThreadError;
+  emailThread        = signal<EmailThreadMessage[]>([]);
+  emailThreadLoading  = signal(false);
+  emailThreadError    = signal<string | null>(null);
+  private emailThreadLoadedFor: string | null = null; // conversationId this was last fetched for
   expandedMessageIds = signal<Set<string>>(new Set());
 
   loadEmailThread(force = false): void {
     const conversationId = this.detail()?.emailData?.conversationId;
     if (!conversationId) return;
-    this.svc.loadEmailThread(this.emailUserId(), conversationId, force).subscribe(() => {
-      // Expand only the most recent message by default, like Outlook's reading pane
-      const thread = this.emailThread();
-      if (thread.length) this.expandedMessageIds.set(new Set([thread[thread.length - 1].id]));
+    if (this.emailThreadLoadedFor === conversationId && !force) return;
+
+    this.emailThreadLoading.set(true);
+    this.emailThreadError.set(null);
+    this.svc.loadEmailThread(this.emailUserId(), conversationId).subscribe(res => {
+      this.emailThreadLoading.set(false);
+      if (res.messages) {
+        this.emailThread.set(res.messages);
+        this.emailThreadLoadedFor = conversationId;
+        // Expand only the most recent message by default, like Outlook's reading pane
+        if (res.messages.length) this.expandedMessageIds.set(new Set([res.messages[res.messages.length - 1].id]));
+      } else {
+        this.emailThreadError.set(res.error);
+      }
     });
   }
 

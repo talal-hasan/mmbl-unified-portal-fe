@@ -299,15 +299,9 @@ $status-colors: (
   }
 }
 
-// Email threads inside activity
-.email-thread { margin-top: 10px; border: 1px solid $line; border-radius: 10px; overflow: hidden; }
-.email-preview { padding: 10px 12px; cursor: pointer; background: #fafafa; &:hover { background: #f3f4f6; } }
-.email-header-row { display: flex; align-items: center; justify-content: space-between; }
-.email-recipients { display: flex; align-items: center; gap: 6px; font-size: 12px; color: $text-2;
-  mat-icon { font-size: 15px; width: 15px; height: 15px; color: $muted; }
-  .recipient-label { font-weight: 600; }
-}
-.expand-icon { color: $muted; }
+// (dead email-preview/email-header-row/email-recipients rules from the removed
+// Activity tab were here — cleaned up; .email-thread redefined below for the
+// real conversation-thread feature)
 .email-subject { font-size: 13px; font-weight: 600; color: $text; margin-top: 6px; display: flex; align-items: center; gap: 4px;
   .urgent-badge { font-size: 15px; width: 15px; height: 15px; color: $red; }
 }
@@ -1070,4 +1064,75 @@ mark.hl-matched { background: #d1fae5; color: inherit; border-radius: 2px; paddi
 // ── Workspace context line — turns empty modules into informative ones ──────
 .workspace-context {
   font-size: 12px; color: $muted; margin: 0 0 14px; padding-bottom: 10px; border-bottom: 1px solid #F5F5F5;
+}
+
+// ── Email conversation thread (Outlook-style) — matches draft-detail exactly ──
+.thread-userid-bar {
+  display: flex; align-items: center; gap: 8px; padding: 8px 12px; margin-bottom: 14px;
+  background: #F9FAFB; border: 1px solid $line-gray; border-radius: 8px; font-size: 12px; color: $text-2;
+  mat-icon:first-child { font-size: 16px; width: 16px; height: 16px; color: $muted; }
+}
+.thread-userid-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thread-userid-edit, .thread-userid-apply, .thread-userid-cancel, .thread-refresh-btn {
+  display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px;
+  border: 1px solid $line-gray; background: #fff; border-radius: 6px; font-size: 11px; font-weight: 600;
+  color: $text-2; cursor: pointer; transition: all .15s;
+  mat-icon { font-size: 14px; width: 14px; height: 14px; }
+  &:hover:not(:disabled) { background: #F3F4F6; }
+}
+.thread-userid-apply { background: $grad-tab; color: #fff; border: none; &:hover { filter: brightness(1.08); } }
+.thread-refresh-btn { width: 26px; padding: 0; justify-content: center; margin-left: auto;
+  mat-icon.spin { animation: spin 1s linear infinite; } }
+.thread-userid-input {
+  flex: 1; height: 26px; border: 1px solid $line; border-radius: 6px; padding: 0 8px; font-size: 12px;
+  font-family: 'DM Sans', sans-serif;
+  &:focus { outline: none; border-color: $header-red; }
+}
+
+.email-thread { display: flex; flex-direction: column; gap: 8px; }
+
+.thread-message-card {
+  border: 1px solid $line-gray; border-radius: 10px; overflow: hidden; background: #fff;
+  transition: box-shadow .15s;
+  &.expanded { box-shadow: $card-shadow; }
+}
+.thread-msg-header {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: none;
+  background: transparent; cursor: pointer; text-align: left; font-family: 'DM Sans', sans-serif;
+  &:hover { background: #FAFAFA; }
+}
+.thread-msg-avatar {
+  flex-shrink: 0; width: 30px; height: 30px; border-radius: 50%; background: $grad-tab;
+  color: #fff; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+}
+.thread-msg-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.thread-msg-sender { font-size: 13px; font-weight: 700; color: $text; }
+.thread-msg-preview {
+  font-size: 12px; color: $muted; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 420px;
+}
+.thread-msg-to { font-size: 11.5px; color: $muted; }
+.thread-msg-time { flex-shrink: 0; font-size: 11px; color: $muted; white-space: nowrap; }
+.thread-msg-chevron { flex-shrink: 0; color: $muted; }
+
+.thread-msg-body-wrap { padding: 0 12px 14px; border-top: 1px solid #F5F5F5; margin-top: 2px; padding-top: 12px; }
+
+.thread-msg-subtabs {
+  display:flex; gap:6px; margin-bottom:12px;
+  .subtab {
+    padding:5px 14px; border:1px solid $line; border-radius:6px; background:#fff;
+    font-size:12px; font-weight:600; cursor:pointer; color:$muted; font-family:'DM Sans',sans-serif;
+    transition:all .12s;
+    &:hover { border-color:$black; color:$text; }
+    &.active { background:$black; color:#fff; border-color:$black; }
+  }
+}
+
+.thread-msg-html {
+  font-size: 13px; line-height: 1.6; color: $text;
+  background: #FAFAFA; border: 1px solid $line-gray; border-radius: 8px; padding: 16px;
+  max-width: 100%; overflow-x: auto; word-wrap: break-word;
+  img { max-width: 100%; height: auto; }
+  table { max-width: 100%; }
+  a { color: #1D4ED8; }
+  * { max-width: 100%; }
 }

@@ -764,109 +764,8 @@
     <div class="cd-right">
       <mat-tab-group class="cd-tabs" (selectedIndexChange)="onCdTabChange($event)">
 
-        <!-- Linked Cases (draft cases linked to this confirmed case) -->
-        <mat-tab>
-          <ng-template mat-tab-label>
-            <mat-icon class="linked-tab-icon">link</mat-icon> Linked Cases
-            <span class="linked-tab-badge" *ngIf="(confirmedDetail()?.linkedCaseNos?.length ?? 0) > 0">{{ confirmedDetail()?.linkedCaseNos?.length }}</span>
-          </ng-template>
-          <div class="tab-content">
-            <div class="tab-header"><h3>LINKED DRAFT CASES</h3></div>
-            <p class="workspace-context">
-              <ng-container *ngIf="(confirmedDetail()?.linkedCaseNos?.length ?? 0) > 0; else noLinked">
-                {{ confirmedDetail()?.linkedCaseNos?.length }} draft case{{ confirmedDetail()?.linkedCaseNos?.length === 1 ? '' : 's' }} linked
-              </ng-container>
-              <ng-template #noLinked>No draft cases linked</ng-template>
-            </p>
-
-            <div class="linked-parent-banner" *ngIf="(confirmedDetail()?.linkedCaseNos?.length ?? 0) > 0">
-              <mat-icon>account_tree</mat-icon>
-              <span>This case is a <strong>parent case</strong> — one or more draft cases have been linked to it instead of being confirmed separately.</span>
-            </div>
-
-            <div class="empty-state linked-empty" *ngIf="!confirmedDetail()?.linkedCaseNos?.length">
-              <mat-icon>link_off</mat-icon>
-              <p>No draft cases linked to this one yet</p>
-              <span class="empty-hint">Cases get linked from a draft case's duplicate-check step during confirmation</span>
-            </div>
-
-            <div class="linked-case-list" *ngIf="confirmedDetail()?.linkedCaseNos?.length">
-              <button class="linked-case-card" *ngFor="let caseNo of confirmedDetail()?.linkedCaseNos" (click)="viewLinkedCase(caseNo)">
-                <div class="linked-case-icon"><mat-icon>description</mat-icon></div>
-                <div class="linked-case-body">
-                  <div class="linked-case-head">
-                    <span class="dup-case-chip">{{ caseNo }}</span>
-                  </div>
-                  <div class="linked-case-subject">Click to view case details</div>
-                </div>
-                <mat-icon class="linked-case-chevron">chevron_right</mat-icon>
-              </button>
-            </div>
-          </div>
-        </mat-tab>
-
-        <!-- History (real API: GET /cases/movement/{caseNo}) -->
-        <mat-tab label="History">
-          <div class="tab-content">
-            <div class="tab-header"><h3>ROUTING &amp; UPDATE HISTORY</h3></div>
-            <p class="workspace-context">
-              <ng-container *ngIf="movementHistory().length > 0; else noHist">
-                {{ movementHistory().length }} activit{{ movementHistory().length === 1 ? 'y' : 'ies' }} recorded
-              </ng-container>
-              <ng-template #noHist>No activity recorded yet</ng-template>
-            </p>
-
-            <div class="empty-state" *ngIf="movementLoading()">
-              <mat-icon>hourglass_empty</mat-icon><p>Loading history…</p>
-            </div>
-            <div class="empty-state" *ngIf="movementError()">
-              <mat-icon>error_outline</mat-icon><p>{{ movementError() }}</p>
-            </div>
-            <div class="empty-state" *ngIf="!movementLoading() && !movementError() && movementHistory().length === 0">
-              <mat-icon>history</mat-icon><p>No history yet</p>
-            </div>
-
-            <div class="movement-timeline" *ngIf="!movementLoading() && movementHistory().length > 0">
-              <div class="movement-entry" *ngFor="let m of movementHistory()">
-                <div class="movement-marker" [style.background]="movementActionMeta(m.actionType).color">
-                  <mat-icon>{{ movementActionMeta(m.actionType).icon }}</mat-icon>
-                </div>
-                <div class="movement-line"></div>
-
-                <div class="movement-card">
-                  <div class="movement-card-head">
-                    <span class="movement-action-badge" [style.background]="movementActionMeta(m.actionType).color">
-                      {{ movementActionMeta(m.actionType).label }}
-                    </span>
-                    <span class="movement-dept-flow" *ngIf="m.fromDepartment || m.toDepartment">
-                      {{ m.fromDepartment || '—' }} <mat-icon>arrow_forward</mat-icon> {{ m.toDepartment || '—' }}
-                    </span>
-                    <span class="movement-timestamp">{{ formatMovementDate(m.createdAt) }}</span>
-                  </div>
-
-                  <div class="movement-by">
-                    <mat-icon>person</mat-icon> {{ m.performedBy || 'System' }}
-                    <span *ngIf="m.assignee"> · assigned to {{ m.assignee }}</span>
-                  </div>
-
-                  <div class="movement-remarks" *ngIf="m.remarks">
-                    <mat-icon>chat_bubble_outline</mat-icon> {{ m.remarks }}
-                  </div>
-
-                  <div class="movement-changes" *ngIf="m.changes?.length">
-                    <div class="movement-change-row" *ngFor="let c of m.changes">
-                      <span class="mc-field">{{ movementFieldLabel(c.fieldName) }}</span>
-                      <span class="mc-summary">{{ movementChangeSummary(c) }}</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </mat-tab>
-
-        <!-- Files — same functionality/SCSS/button style as draft-detail's Files tab -->
-        <mat-tab label="Files">
+        <!-- Evidence — same functionality/SCSS/button style as draft-detail's Files tab -->
+        <mat-tab label="Evidence">
           <div class="tab-content">
             <div class="files-panel">
 
@@ -951,12 +850,194 @@
                   </p>
                   <pre class="extracted-text-pre"
                        [attr.draggable]="true"
-                       (dragstart)="onDragStart($event, att.extractedText)"
+                       (dragstart)="onExtractedDragStart($event)"
                        (mouseup)="onSelectableMouseUp($event, getApiFileName(att))"
                        [innerHTML]="highlightedHtml(att.extractedText)"></pre>
                 </div>
               </div>
 
+            </div>
+          </div>
+        </mat-tab>
+
+        <!-- Original Email — full conversation thread (real API: GET /email/conversation) -->
+        <mat-tab label="Original Email">
+          <div class="tab-content" *ngIf="confirmedDetail() as d">
+
+            <ng-container *ngIf="d.emailData?.conversationId; else noThread">
+              <div class="thread-userid-bar">
+                <mat-icon>alternate_email</mat-icon>
+                <ng-container *ngIf="!editingEmailUserId; else editingUserId">
+                  <span class="thread-userid-value">Viewing as <strong>{{ emailUserId() }}</strong></span>
+                  <button class="thread-userid-edit" (click)="editingEmailUserId = true">
+                    <mat-icon>edit</mat-icon> Change
+                  </button>
+                </ng-container>
+                <ng-template #editingUserId>
+                  <input #userIdInput class="thread-userid-input" type="email" [value]="emailUserId()"
+                         (keyup.enter)="applyEmailUserId(userIdInput.value)" placeholder="mailbox@octans.ai" />
+                  <button class="thread-userid-apply" (click)="applyEmailUserId(userIdInput.value)">Apply</button>
+                  <button class="thread-userid-cancel" (click)="editingEmailUserId = false">Cancel</button>
+                </ng-template>
+                <button class="thread-refresh-btn" (click)="loadEmailThread(true)" [disabled]="emailThreadLoading()" matTooltip="Refresh thread">
+                  <mat-icon [class.spin]="emailThreadLoading()">refresh</mat-icon>
+                </button>
+              </div>
+
+              <div class="empty-state" *ngIf="emailThreadLoading()">
+                <mat-icon>hourglass_empty</mat-icon><p>Loading email thread…</p>
+              </div>
+              <div class="empty-state" *ngIf="emailThreadError() && !emailThreadLoading()">
+                <mat-icon>error_outline</mat-icon><p>{{ emailThreadError() }}</p>
+              </div>
+
+              <ng-container *ngIf="!emailThreadLoading() && emailThread().length > 0">
+                <p class="workspace-context">{{ emailThread().length }} message{{ emailThread().length === 1 ? '' : 's' }} in this conversation</p>
+
+                <div class="email-thread">
+                  <div class="thread-message-card" *ngFor="let msg of emailThread()" [class.expanded]="expandedMessageIds().has(msg.id)">
+                    <button class="thread-msg-header" (click)="toggleMessageExpanded(msg.id)">
+                      <span class="thread-msg-avatar">{{ (msg.from.emailAddress.name || '??').slice(0,2).toUpperCase() }}</span>
+                      <span class="thread-msg-meta">
+                        <span class="thread-msg-sender">{{ msg.from.emailAddress.name || msg.from.emailAddress.address }}</span>
+                        <span class="thread-msg-preview" *ngIf="!expandedMessageIds().has(msg.id)">{{ msg.bodyPreview }}</span>
+                        <span class="thread-msg-to" *ngIf="expandedMessageIds().has(msg.id)">To: {{ recipientNames(msg.toRecipients) }}</span>
+                      </span>
+                      <span class="thread-msg-time" [matTooltip]="formatDate(msg.sentDateTime)">{{ relativeTime(msg.sentDateTime) }}</span>
+                      <mat-icon class="thread-msg-chevron">{{ expandedMessageIds().has(msg.id) ? 'expand_less' : 'expand_more' }}</mat-icon>
+                    </button>
+
+                    <div class="thread-msg-body-wrap" *ngIf="expandedMessageIds().has(msg.id)">
+                      <div class="thread-msg-subtabs">
+                        <button class="subtab" [class.active]="getMessageViewMode(msg.id) === 'message'"
+                                (click)="setMessageViewMode(msg.id, 'message')">Message</button>
+                        <button class="subtab" [class.active]="getMessageViewMode(msg.id) === 'text'"
+                                (click)="setMessageViewMode(msg.id, 'text')">Text (drag &amp; drop)</button>
+                      </div>
+
+                      <div class="thread-msg-html" *ngIf="getMessageViewMode(msg.id) === 'message'" [innerHTML]="safeMessageHtml(msg.body.content)"></div>
+
+                      <ng-container *ngIf="getMessageViewMode(msg.id) === 'text'">
+                        <p class="email-body-hint">
+                          <mat-icon>info_outline</mat-icon>
+                          Select text and drag into an identifier field
+                        </p>
+                        <pre class="email-body-text"
+                             [attr.draggable]="true"
+                             (dragstart)="onExtractedDragStart($event)"
+                             (mouseup)="onSelectableMouseUp($event, msg.subject)"
+                             [innerHTML]="highlightedHtml(stripHtmlToText(msg.body.content))"></pre>
+                      </ng-container>
+                    </div>
+                  </div>
+                </div>
+              </ng-container>
+            </ng-container>
+
+            <ng-template #noThread>
+              <div class="empty-state">
+                <mat-icon>mail_outline</mat-icon>
+                <p>No conversation thread available for this case</p>
+              </div>
+            </ng-template>
+          </div>
+        </mat-tab>
+
+        <!-- History (real API: GET /cases/movement/{caseNo}) -->
+        <mat-tab label="History">
+          <div class="tab-content">
+            <p class="workspace-context">
+              <ng-container *ngIf="movementHistory().length > 0; else noHist">
+                {{ movementHistory().length }} activit{{ movementHistory().length === 1 ? 'y' : 'ies' }} recorded
+              </ng-container>
+              <ng-template #noHist>No activity recorded yet</ng-template>
+            </p>
+
+            <div class="empty-state" *ngIf="movementLoading()">
+              <mat-icon>hourglass_empty</mat-icon><p>Loading history…</p>
+            </div>
+            <div class="empty-state" *ngIf="movementError()">
+              <mat-icon>error_outline</mat-icon><p>{{ movementError() }}</p>
+            </div>
+            <div class="empty-state" *ngIf="!movementLoading() && !movementError() && movementHistory().length === 0">
+              <mat-icon>history</mat-icon><p>No history yet</p>
+            </div>
+
+            <div class="movement-timeline" *ngIf="!movementLoading() && movementHistory().length > 0">
+              <div class="movement-entry" *ngFor="let m of movementHistory()">
+                <div class="movement-marker" [style.background]="movementActionMeta(m.actionType).color">
+                  <mat-icon>{{ movementActionMeta(m.actionType).icon }}</mat-icon>
+                </div>
+                <div class="movement-line"></div>
+
+                <div class="movement-card">
+                  <div class="movement-card-head">
+                    <span class="movement-action-badge" [style.background]="movementActionMeta(m.actionType).color">
+                      {{ movementActionMeta(m.actionType).label }}
+                    </span>
+                    <span class="movement-dept-flow" *ngIf="m.fromDepartment || m.toDepartment">
+                      {{ m.fromDepartment || '—' }} <mat-icon>arrow_forward</mat-icon> {{ m.toDepartment || '—' }}
+                    </span>
+                    <span class="movement-timestamp">{{ formatMovementDate(m.createdAt) }}</span>
+                  </div>
+
+                  <div class="movement-by">
+                    <mat-icon>person</mat-icon> {{ m.performedBy || 'System' }}
+                    <span *ngIf="m.assignee"> · assigned to {{ m.assignee }}</span>
+                  </div>
+
+                  <div class="movement-remarks" *ngIf="m.remarks">
+                    <mat-icon>chat_bubble_outline</mat-icon> {{ m.remarks }}
+                  </div>
+
+                  <div class="movement-changes" *ngIf="m.changes?.length">
+                    <div class="movement-change-row" *ngFor="let c of m.changes">
+                      <span class="mc-field">{{ movementFieldLabel(c.fieldName) }}</span>
+                      <span class="mc-summary">{{ movementChangeSummary(c) }}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </mat-tab>
+
+        <!-- Linked Cases (draft cases linked to this confirmed case) -->
+        <mat-tab>
+          <ng-template mat-tab-label>
+            <mat-icon class="linked-tab-icon">link</mat-icon> Linked Cases
+            <span class="linked-tab-badge" *ngIf="(confirmedDetail()?.linkedCaseNos?.length ?? 0) > 0">{{ confirmedDetail()?.linkedCaseNos?.length }}</span>
+          </ng-template>
+          <div class="tab-content">
+            <p class="workspace-context">
+              <ng-container *ngIf="(confirmedDetail()?.linkedCaseNos?.length ?? 0) > 0; else noLinked">
+                {{ confirmedDetail()?.linkedCaseNos?.length }} draft case{{ confirmedDetail()?.linkedCaseNos?.length === 1 ? '' : 's' }} linked
+              </ng-container>
+              <ng-template #noLinked>No draft cases linked</ng-template>
+            </p>
+
+            <div class="linked-parent-banner" *ngIf="(confirmedDetail()?.linkedCaseNos?.length ?? 0) > 0">
+              <mat-icon>account_tree</mat-icon>
+              <span>This case is a <strong>parent case</strong> — one or more draft cases have been linked to it instead of being confirmed separately.</span>
+            </div>
+
+            <div class="empty-state linked-empty" *ngIf="!confirmedDetail()?.linkedCaseNos?.length">
+              <mat-icon>link_off</mat-icon>
+              <p>No draft cases linked to this one yet</p>
+              <span class="empty-hint">Cases get linked from a draft case's duplicate-check step during confirmation</span>
+            </div>
+
+            <div class="linked-case-list" *ngIf="confirmedDetail()?.linkedCaseNos?.length">
+              <button class="linked-case-card" *ngFor="let caseNo of confirmedDetail()?.linkedCaseNos" (click)="viewLinkedCase(caseNo)">
+                <div class="linked-case-icon"><mat-icon>description</mat-icon></div>
+                <div class="linked-case-body">
+                  <div class="linked-case-head">
+                    <span class="dup-case-chip">{{ caseNo }}</span>
+                  </div>
+                  <div class="linked-case-subject">Click to view case details</div>
+                </div>
+                <mat-icon class="linked-case-chevron">chevron_right</mat-icon>
+              </button>
             </div>
           </div>
         </mat-tab>

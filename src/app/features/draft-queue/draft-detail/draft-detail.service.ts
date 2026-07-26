@@ -1,6 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { catchError, finalize, of, tap } from 'rxjs';
+import { catchError, finalize, of, tap, map } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 
 // ── API response shape ─────────────────────────────────────────────────────
@@ -319,8 +319,10 @@ export class DraftDetailService {
       });
   }
 
+  private attachmentsLoadedFor: string | null = null;
+
   loadAttachments(caseNo: string, force = false): void {
-    if (this.attachmentsLoaded() && !force) return; // fetch once per visit unless forced
+    if (this.attachmentsLoadedFor === caseNo && !force) return; // fetch once per case unless forced
     this.attachmentsLoading.set(true);
     this.attachmentsError.set(null);
 
@@ -337,6 +339,7 @@ export class DraftDetailService {
         if (res?.data) {
           this.attachments.set(res.data.attachments ?? []);
           this.attachmentsLoaded.set(true);
+          this.attachmentsLoadedFor = caseNo;
         }
         this.attachmentsLoading.set(false);
       });
@@ -565,35 +568,25 @@ export class DraftDetailService {
 
   // ── Email conversation thread (real endpoint) ───────────────────────────────
   // GET /mmbl/api/v1/email/conversation?userId={userId}&conversationId={conversationId}
-  readonly emailThread        = signal<EmailThreadMessage[]>([]);
-  readonly emailThreadLoading = signal(false);
-  readonly emailThreadError   = signal<string | null>(null);
-  readonly emailThreadLoaded  = signal(false);
-
-  loadEmailThread(userId: string, conversationId: string, force = false) {
-    if (this.emailThreadLoaded() && !force) return of(null);
-    this.emailThreadLoading.set(true);
-    this.emailThreadError.set(null);
-
+  // NOTE: deliberately stateless here (no cached signals on this shared root
+  // service) — caching per-case state on a singleton caused the thread to show
+  // stale data from a previously-viewed case after navigating to a new one.
+  // Each component keeps its own emailThread/loading/error/loaded signals,
+  // the same pattern already used for movement history.
+  loadEmailThread(userId: string, conversationId: string) {
     const params = new HttpParams().set('userId', userId).set('conversationId', conversationId);
 
     return this.http
       .get<EmailThreadResponse>(`${this.base}/email/conversation`, { params })
       .pipe(
-        catchError(err => {
-          this.emailThreadError.set(err.error?.message ?? err.message ?? 'Failed to load email thread');
-          return of(null);
-        }),
-        finalize(() => this.emailThreadLoading.set(false)),
-        tap(res => {
-          if (res) {
-            // Outlook returns newest-first; show the conversation chronologically (oldest → newest)
-            const sorted = [...(res.value ?? [])].sort(
-              (a, b) => new Date(a.sentDateTime).getTime() - new Date(b.sentDateTime).getTime()
-            );
-            this.emailThread.set(sorted);
-            this.emailThreadLoaded.set(true);
-          }
+        catchError(err => of({ error: err.error?.message ?? err.message ?? 'Failed to load email thread' })),
+        map(res => {
+          if ('error' in res) return { messages: null, error: res.error as string };
+          // Outlook returns newest-first; show the conversation chronologically (oldest → newest)
+          const sorted = [...(res.value ?? [])].sort(
+            (a, b) => new Date(a.sentDateTime).getTime() - new Date(b.sentDateTime).getTime()
+          );
+          return { messages: sorted, error: null };
         })
       );
   }
@@ -603,9 +596,7 @@ export class DraftDetailService {
     this.error.set(null);
     this.attachments.set([]);
     this.attachmentsLoaded.set(false);
+    this.attachmentsLoadedFor = null;
     this.attachmentsError.set(null);
-    this.emailThread.set([]);
-    this.emailThreadLoaded.set(false);
-    this.emailThreadError.set(null);
   }
 }
