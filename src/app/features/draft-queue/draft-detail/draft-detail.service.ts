@@ -530,6 +530,7 @@ export class DraftDetailService {
         `${this.base}/case-management/cases/confirmed/${caseNo}`
       )
       .pipe(
+        tap(res => this.candidateDetail.set(res.data ?? null)),
         catchError(err => {
           this.candidateDetailError.set(err.error?.message ?? err.message ?? 'Failed to load case details');
           return of(null);

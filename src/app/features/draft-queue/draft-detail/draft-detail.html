@@ -432,8 +432,16 @@
                 <div class="subj-field">
                   <label><mat-icon>phone_iphone</mat-icon> Contact Numbers</label>
                   <div class="chip-row">
-                    @for (c of subj.contacts; track c) {
-                      <span class="value-chip">{{ c }} <button (click)="removeChip(subj.id, 'contacts', c)"><mat-icon>close</mat-icon></button></span>
+                    @for (c of subj.contacts; track $index) {
+                      @if (isEditingChip(subj.id, 'contacts', $index)) {
+                        <input class="value-chip-edit" [(ngModel)]="editingChipValue"
+                               (keyup.enter)="commitChipEdit()" (keyup.escape)="cancelChipEdit()"
+                               (blur)="commitChipEdit()" autofocus />
+                      } @else {
+                        <span class="value-chip editable" (click)="startEditChip(subj.id, 'contacts', $index, c)" matTooltip="Click to edit">
+                          {{ c }} <button (click)="removeChip(subj.id, 'contacts', c); $event.stopPropagation()"><mat-icon>close</mat-icon></button>
+                        </span>
+                      }
                     }
                     <input class="chip-add-input" placeholder="+ add"
                            (keyup.enter)="addChip(subj.id, 'contacts', $any($event.target).value); $any($event.target).value=''" />
@@ -443,8 +451,16 @@
                 <div class="subj-field">
                   <label><mat-icon>account_balance</mat-icon> Account Numbers</label>
                   <div class="chip-row">
-                    @for (a of subj.accounts; track a) {
-                      <span class="value-chip">{{ a }} <button (click)="removeChip(subj.id, 'accounts', a)"><mat-icon>close</mat-icon></button></span>
+                    @for (a of subj.accounts; track $index) {
+                      @if (isEditingChip(subj.id, 'accounts', $index)) {
+                        <input class="value-chip-edit" [(ngModel)]="editingChipValue"
+                               (keyup.enter)="commitChipEdit()" (keyup.escape)="cancelChipEdit()"
+                               (blur)="commitChipEdit()" autofocus />
+                      } @else {
+                        <span class="value-chip editable" (click)="startEditChip(subj.id, 'accounts', $index, a)" matTooltip="Click to edit">
+                          {{ a }} <button (click)="removeChip(subj.id, 'accounts', a); $event.stopPropagation()"><mat-icon>close</mat-icon></button>
+                        </span>
+                      }
                     }
                     <input class="chip-add-input" placeholder="+ add"
                            (keyup.enter)="addChip(subj.id, 'accounts', $any($event.target).value); $any($event.target).value=''" />
@@ -924,29 +940,50 @@
         @if (selectedDuplicateId()) {
           <div class="dup-compare-panel">
             <div class="dup-compare-head">
-              <mat-icon>fact_check</mat-icon> Compare Details — {{ selectedDuplicateId() }}
+              <mat-icon>fact_check</mat-icon> Compare Details
             </div>
 
-            @if (candidateDetailLoading()) {
-              <div class="dup-compare-loading"><mat-spinner diameter="18"></mat-spinner> Loading case details…</div>
-            } @else if (candidateDetailError()) {
-              <div class="dup-compare-error"><mat-icon>error_outline</mat-icon> {{ candidateDetailError() }}</div>
-            } @else if (candidateDetail(); as cd) {
-              @if (!cd.caseData.customerInfoData?.length) {
-                <div class="dup-compare-empty">No detail fields captured on this case yet</div>
-              } @else {
-                <div class="dup-compare-rows">
-                  @for (row of cd.caseData.customerInfoData; track $index) {
+            <div class="dup-compare-columns">
+              <div class="dup-compare-col">
+                <div class="dup-compare-col-label">Your Draft</div>
+                @if (subjects().length === 0) {
+                  <div class="dup-compare-empty">No details captured yet</div>
+                } @else {
+                  @for (s of subjects(); track s.id) {
                     <div class="dup-compare-row">
-                      <div class="dup-compare-field"><label>Name</label><span>{{ row.name || '—' }}</span></div>
-                      <div class="dup-compare-field"><label>CNIC</label><span>{{ row.cnicNumber || '—' }}</span></div>
-                      <div class="dup-compare-field"><label>Contact</label><span>{{ row.contactNumber || '—' }}</span></div>
-                      <div class="dup-compare-field"><label>Account</label><span>{{ row.accountNumber || '—' }}</span></div>
+                      <div class="dup-compare-field"><label>Name</label><span>{{ s.name || '—' }}</span></div>
+                      <div class="dup-compare-field"><label>CNIC</label><span>{{ s.cnic || '—' }}</span></div>
+                      <div class="dup-compare-field"><label>Contact</label><span>{{ s.contacts.join(', ') || '—' }}</span></div>
+                      <div class="dup-compare-field"><label>Account</label><span>{{ s.accounts.join(', ') || '—' }}</span></div>
                     </div>
                   }
-                </div>
-              }
-            }
+                }
+              </div>
+
+              <div class="dup-compare-col">
+                <div class="dup-compare-col-label">{{ selectedDuplicateId() }}</div>
+                @if (candidateDetailLoading()) {
+                  <div class="dup-compare-loading"><mat-spinner diameter="18"></mat-spinner> Loading case details…</div>
+                } @else if (candidateDetailError()) {
+                  <div class="dup-compare-error"><mat-icon>error_outline</mat-icon> {{ candidateDetailError() }}</div>
+                } @else if (candidateDetail(); as cd) {
+                  @if (!cd.caseData.customerInfoData?.length) {
+                    <div class="dup-compare-empty">No detail fields captured on this case yet</div>
+                  } @else {
+                    @for (row of cd.caseData.customerInfoData; track $index) {
+                      <div class="dup-compare-row">
+                        <div class="dup-compare-field"><label>Name</label><span>{{ row.name || '—' }}</span></div>
+                        <div class="dup-compare-field"><label>CNIC</label><span>{{ row.cnicNumber || '—' }}</span></div>
+                        <div class="dup-compare-field"><label>Contact</label><span>{{ row.contactNumber || '—' }}</span></div>
+                        <div class="dup-compare-field"><label>Account</label><span>{{ row.accountNumber || '—' }}</span></div>
+                      </div>
+                    }
+                  }
+                } @else {
+                  <div class="dup-compare-empty">Couldn't load this case's details</div>
+                }
+              </div>
+            </div>
           </div>
 
           <div class="dup-link-field">

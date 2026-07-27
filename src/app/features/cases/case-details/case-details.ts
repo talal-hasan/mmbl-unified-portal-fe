@@ -328,7 +328,9 @@ export class CaseDetails implements OnInit {
   }
 
   composerSeedNew(): ComposerSeed {
-    return { mode: 'new', to: [], subject: '', quotedText: '', quotedHeader: '' };
+    const sender = this.confirmedDetail()?.emailData?.sender ?? '';
+    const match = sender.match(/[^\s<>]+@[^\s<>]+\.[^\s<>]+/); // handles both "name@x.com" and "Name <name@x.com>"
+    return { mode: 'new', to: match ? [match[0]] : [], subject: '', quotedText: '', quotedHeader: '' };
   }
 
   composerSeedReply(msg: EmailThreadMessage): ComposerSeed {
@@ -1179,6 +1181,43 @@ Serial: TRN-2025-001`
       s.id === id ? { ...s, [field]: s[field].filter(v => v !== value) } : s
     ));
     this.hasUnsavedChanges = true;
+  }
+
+  // ── Click-to-edit a chip's value (Contact/Account numbers) ─────────────────
+  editingChip = signal<{ subjId: string; field: 'contacts' | 'accounts'; index: number } | null>(null);
+  editingChipValue = '';
+
+  isEditingChip(subjId: string, field: 'contacts' | 'accounts', index: number): boolean {
+    const e = this.editingChip();
+    return !!e && e.subjId === subjId && e.field === field && e.index === index;
+  }
+
+  startEditChip(subjId: string, field: 'contacts' | 'accounts', index: number, currentValue: string): void {
+    if (this.isClosedCase()) return;
+    this.editingChip.set({ subjId, field, index });
+    this.editingChipValue = currentValue;
+  }
+
+  commitChipEdit(): void {
+    const e = this.editingChip();
+    if (!e) return;
+    const newValue = this.editingChipValue.trim();
+    this.editingChip.set(null);
+    if (!newValue) return;
+
+    this.subjects.update(list => list.map(s => {
+      if (s.id !== e.subjId) return s;
+      const arr = [...s[e.field]];
+      if (arr[e.index] === newValue) return s;
+      if (arr.includes(newValue)) { arr.splice(e.index, 1); }
+      else { arr[e.index] = newValue; }
+      return { ...s, [e.field]: arr };
+    }));
+    this.hasUnsavedChanges = true;
+  }
+
+  cancelChipEdit(): void {
+    this.editingChip.set(null);
   }
 
   /** Defensive string coercion — guards against .trim()/.length crashes on non-string Subject fields */

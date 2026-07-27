@@ -902,6 +902,16 @@ select.req-input { cursor: pointer; }
     mat-icon { font-size: 12px; width: 12px; height: 12px; }
     &:hover { background: #e5e7eb; color: $red; }
   }
+
+  &.editable {
+    cursor: pointer; transition: background .12s, box-shadow .12s;
+    &:hover { background: #FEF2F2; box-shadow: 0 0 0 1px $hred inset; }
+  }
+}
+.value-chip-edit {
+  font-family: 'IBM Plex Mono', monospace; font-size: 12px; font-weight: 600; color: $text;
+  background: #fff; border: 1.5px solid $hred; border-radius: 14px; padding: 3px 10px;
+  outline: none; min-width: 90px;
 }
 .chip-add-input {
   flex: 1; min-width: 80px; border: none; outline: none; font-size: 12px;
@@ -1072,14 +1082,21 @@ select.req-input { cursor: pointer; }
   margin-bottom: 10px;
   mat-icon { font-size: 15px; width: 15px; height: 15px; color: $hred; }
 }
+.dup-compare-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.dup-compare-col-label {
+  font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .3px; color: $hred;
+  margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px dashed $line;
+}
+@media (max-width: 640px) { .dup-compare-columns { grid-template-columns: 1fr; } }
 .dup-compare-loading, .dup-compare-error, .dup-compare-empty {
   display: flex; align-items: center; gap: 6px; font-size: 12px; color: $muted; padding: 6px 0;
   mat-icon { font-size: 15px; width: 15px; height: 15px; }
 }
 .dup-compare-error { color: $hred; }
 .dup-compare-rows { display: flex; flex-direction: column; gap: 8px; }
+.dup-compare-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .dup-compare-row {
-  display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px;
   padding: 8px; background: $white; border: 1px solid $line; border-radius: 8px;
 }
 .dup-compare-field {
@@ -1087,7 +1104,6 @@ select.req-input { cursor: pointer; }
   label { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .3px; color: $muted; }
   span { font-size: 12px; font-family: 'IBM Plex Mono', monospace; color: $text; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
-@media (max-width: 520px) { .dup-compare-row { grid-template-columns: 1fr 1fr; } }
 
 // ── Workspace context line — turns empty modules into informative ones ──────
 .workspace-context {

@@ -251,7 +251,9 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
   }
 
   composerSeedNew(): ComposerSeed {
-    return { mode: 'new', to: [], subject: '', quotedText: '', quotedHeader: '' };
+    const sender = this.detail()?.emailData?.sender ?? '';
+    const match = sender.match(/[^\s<>]+@[^\s<>]+\.[^\s<>]+/); // handles both "name@x.com" and "Name <name@x.com>"
+    return { mode: 'new', to: match ? [match[0]] : [], subject: '', quotedText: '', quotedHeader: '' };
   }
 
   composerSeedReply(msg: EmailThreadMessage): ComposerSeed {
@@ -542,6 +544,42 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
       s.id === id ? { ...s, [field]: s[field].filter(v => v !== value) } : s
     ));
     this.markDirty();
+  }
+
+  // ── Click-to-edit a chip's value (Contact/Account numbers) ─────────────────
+  editingChip = signal<{ subjId: string; field: 'contacts' | 'accounts'; index: number } | null>(null);
+  editingChipValue = '';
+
+  isEditingChip(subjId: string, field: 'contacts' | 'accounts', index: number): boolean {
+    const e = this.editingChip();
+    return !!e && e.subjId === subjId && e.field === field && e.index === index;
+  }
+
+  startEditChip(subjId: string, field: 'contacts' | 'accounts', index: number, currentValue: string): void {
+    this.editingChip.set({ subjId, field, index });
+    this.editingChipValue = currentValue;
+  }
+
+  commitChipEdit(): void {
+    const e = this.editingChip();
+    if (!e) return;
+    const newValue = this.editingChipValue.trim();
+    this.editingChip.set(null);
+    if (!newValue) return;
+
+    this.subjects.update(list => list.map(s => {
+      if (s.id !== e.subjId) return s;
+      const arr = [...s[e.field]];
+      if (arr[e.index] === newValue) return s; // unchanged
+      if (arr.includes(newValue)) { arr.splice(e.index, 1); } // would dupe — drop the old one instead
+      else { arr[e.index] = newValue; }
+      return { ...s, [e.field]: arr };
+    }));
+    this.markDirty();
+  }
+
+  cancelChipEdit(): void {
+    this.editingChip.set(null);
   }
 
   /**

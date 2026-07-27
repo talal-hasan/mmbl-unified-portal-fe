@@ -693,6 +693,16 @@ select.req-input { cursor: pointer; }
   button { display: inline-flex; border: none; background: transparent; cursor: pointer; padding: 2px; color: $muted; }
   mat-icon { font-size: 14px; width: 14px; height: 14px; }
   &:hover mat-icon { color: $red; }
+
+  &.editable {
+    cursor: pointer; transition: background .12s, box-shadow .12s;
+    &:hover { background: #FEF2F2; box-shadow: 0 0 0 1px $red inset; }
+  }
+}
+.value-chip-edit {
+  font-family: 'IBM Plex Mono', monospace; font-size: 12px; font-weight: 600; color: $text;
+  background: #fff; border: 1.5px solid $red; border-radius: 14px; padding: 4px 10px;
+  outline: none; min-width: 90px;
 }
 .chip-add-input {
   border: 1px dashed $line; border-radius: 14px; padding: 4px 10px; font-size: 12px; min-width: 70px;

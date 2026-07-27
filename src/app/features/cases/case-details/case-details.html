@@ -614,8 +614,16 @@
               <div class="subj-field">
                 <label><mat-icon>phone_iphone</mat-icon> Contact Numbers</label>
                 <div class="chip-row">
-                  @for (c of subj.contacts; track c) {
-                    <span class="value-chip">{{ c }} <button (click)="removeChip(subj.id, 'contacts', c)"><mat-icon>close</mat-icon></button></span>
+                  @for (c of subj.contacts; track $index) {
+                    @if (isEditingChip(subj.id, 'contacts', $index)) {
+                      <input class="value-chip-edit" [(ngModel)]="editingChipValue"
+                             (keyup.enter)="commitChipEdit()" (keyup.escape)="cancelChipEdit()"
+                             (blur)="commitChipEdit()" autofocus />
+                    } @else {
+                      <span class="value-chip editable" (click)="startEditChip(subj.id, 'contacts', $index, c)" matTooltip="Click to edit">
+                        {{ c }} <button (click)="removeChip(subj.id, 'contacts', c); $event.stopPropagation()"><mat-icon>close</mat-icon></button>
+                      </span>
+                    }
                   }
                   <input class="chip-add-input" placeholder="+ add"
                          (keyup.enter)="addChip(subj.id, 'contacts', $any($event.target).value); $any($event.target).value=''" />
@@ -625,8 +633,16 @@
               <div class="subj-field">
                 <label><mat-icon>account_balance</mat-icon> Account Numbers</label>
                 <div class="chip-row">
-                  @for (a of subj.accounts; track a) {
-                    <span class="value-chip">{{ a }} <button (click)="removeChip(subj.id, 'accounts', a)"><mat-icon>close</mat-icon></button></span>
+                  @for (a of subj.accounts; track $index) {
+                    @if (isEditingChip(subj.id, 'accounts', $index)) {
+                      <input class="value-chip-edit" [(ngModel)]="editingChipValue"
+                             (keyup.enter)="commitChipEdit()" (keyup.escape)="cancelChipEdit()"
+                             (blur)="commitChipEdit()" autofocus />
+                    } @else {
+                      <span class="value-chip editable" (click)="startEditChip(subj.id, 'accounts', $index, a)" matTooltip="Click to edit">
+                        {{ a }} <button (click)="removeChip(subj.id, 'accounts', a); $event.stopPropagation()"><mat-icon>close</mat-icon></button>
+                      </span>
+                    }
                   }
                   <input class="chip-add-input" placeholder="+ add"
                          (keyup.enter)="addChip(subj.id, 'accounts', $any($event.target).value); $any($event.target).value=''" />
