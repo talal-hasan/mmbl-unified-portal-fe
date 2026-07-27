@@ -16,6 +16,8 @@ import { environment } from '../../../../environments/environment';
 import { IdentifierParserService, ClassifiedType } from '../../cases/case-details/identifier-parser.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { CasesService } from '../../cases/cases.service';
+import { EmailComposerComponent, ComposerSeed } from '../../../shared/components/email-composer/email-composer';
+import { TagPickerComponent } from '../../../shared/components/tag-picker.component/tag-picker.component';
 
 // ── Selection Tray ───────────────────────────────────────────────────────────
 export interface TrayItem {
@@ -71,6 +73,8 @@ type RequesterField = keyof LeaRequester;
     CommonModule, FormsModule,
     MatIconModule, MatButtonModule, MatTooltipModule,
     MatMenuModule, MatSnackBarModule, MatProgressSpinnerModule,
+    EmailComposerComponent,
+    TagPickerComponent,
   ],
   templateUrl: './draft-detail.html',
   styleUrl: './draft-detail.scss',
@@ -121,6 +125,12 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
   // ── LEA: Action ────────────────────────────────────────────────────────────
   readonly actionTypeOptions = LEA_ACTION_TYPES;
   selectedActionTypes = signal<Set<string>>(new Set());
+  selectedTags = signal<{ id: number; name: string }[]>([]);
+
+  updateTags(tags: { id: number; name: string }[]): void {
+    this.selectedTags.set(tags);
+    this.markDirty();
+  }
   otherActionDescription = signal('');
 
   // ── LEA: Subjects ──────────────────────────────────────────────────────────
@@ -173,8 +183,8 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
       if (res.messages) {
         this.emailThread.set(res.messages);
         this.emailThreadLoadedFor = conversationId;
-        // Expand only the most recent message by default, like Outlook's reading pane
-        if (res.messages.length) this.expandedMessageIds.set(new Set([res.messages[res.messages.length - 1].id]));
+        // Expand only the most recent message by default (index 0 — newest-first order)
+        if (res.messages.length) this.expandedMessageIds.set(new Set([res.messages[0].id]));
       } else {
         this.emailThreadError.set(res.error);
       }
@@ -229,6 +239,55 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
   }
   getMessageViewMode(id: string): 'message' | 'text' {
     return this.messageViewMode()[id] ?? 'message';
+  }
+
+  // ── Email composer (New/Reply/Reply All/Forward) ────────────────────────────
+  /** id of the latest message in the thread — always index 0 now that the thread is newest-first */
+  latestMessageId = computed<string | null>(() => this.emailThread()[0]?.id ?? null);
+
+  private quotedHeaderFor(msg: EmailThreadMessage): string {
+    const from = msg.from?.emailAddress?.name || msg.from?.emailAddress?.address || 'Unknown';
+    return `From: ${from}\nSent: ${this.formatDate(msg.sentDateTime)}\nTo: ${this.recipientNames(msg.toRecipients)}\nSubject: ${msg.subject}`;
+  }
+
+  composerSeedNew(): ComposerSeed {
+    return { mode: 'new', to: [], subject: '', quotedText: '', quotedHeader: '' };
+  }
+
+  composerSeedReply(msg: EmailThreadMessage): ComposerSeed {
+    const from = msg.from?.emailAddress?.address;
+    return {
+      mode: 'reply',
+      to: from ? [from] : [],
+      subject: /^re:/i.test(msg.subject) ? msg.subject : `Re: ${msg.subject}`,
+      quotedText: this.stripHtmlToText(msg.body.content),
+      quotedHeader: this.quotedHeaderFor(msg),
+    };
+  }
+
+  composerSeedReplyAll(msg: EmailThreadMessage): ComposerSeed {
+    const from = msg.from?.emailAddress?.address;
+    const others = [...(msg.toRecipients ?? []), ...(msg.ccRecipients ?? [])]
+      .map(r => r.emailAddress?.address)
+      .filter((a): a is string => !!a && a !== this.emailUserId());
+    const to = Array.from(new Set([...(from ? [from] : []), ...others]));
+    return {
+      mode: 'replyAll',
+      to,
+      subject: /^re:/i.test(msg.subject) ? msg.subject : `Re: ${msg.subject}`,
+      quotedText: this.stripHtmlToText(msg.body.content),
+      quotedHeader: this.quotedHeaderFor(msg),
+    };
+  }
+
+  composerSeedForward(msg: EmailThreadMessage): ComposerSeed {
+    return {
+      mode: 'forward',
+      to: [],
+      subject: /^fwd:/i.test(msg.subject) ? msg.subject : `Fwd: ${msg.subject}`,
+      quotedText: this.stripHtmlToText(msg.body.content),
+      quotedHeader: this.quotedHeaderFor(msg),
+    };
   }
 
   // ── LEA: readiness gate ────────────────────────────────────────────────────
@@ -401,6 +460,8 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
         if (d.caseData.subCategoryId != null) this.selectedSubcategoryId.set(d.caseData.subCategoryId);
       });
     }
+
+    this.selectedTags.set(d.tags ?? []);
   }
 
   /** Joins selected action values into the single comma-separated string the API expects */
@@ -1142,7 +1203,7 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
 
     return {
       priority: this.detail()?.priority ?? 'NORMAL',
-      tags: [], // sent empty for now, per current scope
+      tags: this.selectedTags(),
       caseData: {
         action: this.encodeActions(),
         requester: this.buildRequesterString(),
@@ -1248,6 +1309,7 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
         actionTypes: [...this.selectedActionTypes()],
         otherActionDescription: this.otherActionDescription(),
         subjects: this.subjects(),
+        tags: this.selectedTags(),
         savedAt: new Date().toISOString(),
       }));
     } catch { /* storage unavailable — safety net only, not critical */ }
@@ -1264,6 +1326,7 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
       this.selectedActionTypes.set(new Set(saved.actionTypes ?? []));
       this.otherActionDescription.set(saved.otherActionDescription ?? '');
       this.subjects.set((saved.subjects ?? []).map((s: any) => this.sanitizeSubject(s)));
+      this.selectedTags.set(saved.tags ?? this.selectedTags());
       this.isDirty.set(true); // restored session data is unsaved by definition
       return true;
     } catch {

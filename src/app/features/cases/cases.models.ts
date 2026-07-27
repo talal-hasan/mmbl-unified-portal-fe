@@ -11,10 +11,12 @@ export interface WorkOrder {
     color: string;
   };
   startDate: string;
+  startDateRaw?: string;   // ISO — used for chronological sort; startDate is display-formatted
   dueDate: string;
   category: string;
   priority: 'Low' | 'Medium' | 'High';
-  status: 'Assigned' | 'Working' | 'Completed' | 'Breached';
+  status: 'Assigned' | 'Working' | 'Completed' | 'Breached'; // internal, kanban/stat-card grouping — not the API case status
+  caseStatus: 'Confirmed' | 'Closed'; // real API status, now returned per-row by the list endpoint
   location: string;
   asset: string;
   tags?: string[];

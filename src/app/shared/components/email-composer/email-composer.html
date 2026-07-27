@@ -1,0 +1,112 @@
+@if (visible()) {
+  <div class="ec-overlay" (click)="close()"></div>
+  <div class="ec-panel">
+    <div class="ec-header">
+      <div class="ec-header-icon"><mat-icon>{{ mode() === 'forward' ? 'forward' : 'reply' }}</mat-icon></div>
+      <div class="ec-header-text">
+        <h3>{{ modeLabel() }}</h3>
+        <p>Case: {{ caseNo() }}{{ caseTitle() ? ' — ' + caseTitle() : '' }}</p>
+      </div>
+      <button mat-button [matMenuTriggerFor]="templateMenu" class="ec-template-btn">
+        <mat-icon>insert_drive_file</mat-icon> Use Template
+      </button>
+      <mat-menu #templateMenu="matMenu">
+        @for (t of templates; track t.key) {
+          <button mat-menu-item (click)="useTemplate(t.key)"><mat-icon>{{ t.icon }}</mat-icon> {{ t.label }}</button>
+        }
+      </mat-menu>
+      <button mat-icon-button (click)="close()" class="ec-close-btn"><mat-icon>close</mat-icon></button>
+    </div>
+
+    <div class="ec-content">
+      <div class="ec-field ec-to-field">
+        <label>To</label>
+        <div class="ec-chip-input">
+          @for (addr of toChips(); track addr) {
+            <span class="ec-chip">
+              {{ addr }}
+              <button type="button" (click)="removeToChip(addr)"><mat-icon>close</mat-icon></button>
+            </span>
+          }
+          <input type="text" placeholder="email@example.com" [(ngModel)]="toInput"
+                 (keydown)="onToKeydown($event)" (blur)="addToChip()" />
+        </div>
+        @if (toError()) { <span class="ec-field-error">{{ toError() }}</span> }
+        <span class="ec-field-hint">Press Enter or comma to add. CC/BCC aren't supported by the mail API yet.</span>
+      </div>
+
+      <div class="ec-field">
+        <label>Subject</label>
+        <input type="text" class="ec-subject-input" [(ngModel)]="subject" placeholder="Enter subject" />
+      </div>
+
+      <div class="ec-field ec-body-field">
+        <textarea rows="9" [(ngModel)]="bodyText" placeholder="Type your message here…"></textarea>
+      </div>
+
+      @if (quotedText()) {
+        <div class="ec-quoted">
+          <button type="button" class="ec-quoted-toggle" (click)="showQuoted.set(!showQuoted())">
+            <mat-icon>{{ showQuoted() ? 'expand_less' : 'more_horiz' }}</mat-icon>
+            {{ showQuoted() ? 'Hide' : 'Show' }} original message
+          </button>
+          @if (showQuoted()) {
+            <div class="ec-quoted-body">
+              @if (quotedHeader()) { <pre class="ec-quoted-header">{{ quotedHeader() }}</pre> }
+              <pre class="ec-quoted-text">{{ quotedText() }}</pre>
+            </div>
+          }
+        </div>
+      }
+
+      @if (staged().length > 0) {
+        <div class="ec-attachments">
+          <div class="ec-attachments-label"><mat-icon>attach_file</mat-icon> Attachments ({{ staged().length }})</div>
+          <div class="ec-attachment-chips">
+            @for (a of staged(); track a.id) {
+              <span class="ec-att-chip" [class.loading]="a.loading" [class.error]="!!a.error">
+                <mat-icon>{{ a.error ? 'error_outline' : 'description' }}</mat-icon>
+                {{ a.name }}
+                @if (a.loading) { <mat-icon class="spin">autorenew</mat-icon> }
+                <button type="button" (click)="removeStaged(a.id)"><mat-icon>cancel</mat-icon></button>
+              </span>
+            }
+          </div>
+        </div>
+      }
+
+      @if (attachPickerOpen()) {
+        <div class="ec-attach-picker">
+          <div class="ec-attach-picker-head">Attach from case files</div>
+          @if (caseAttachments().length === 0) {
+            <p class="ec-attach-empty">No attachments on this case yet.</p>
+          } @else {
+            @for (item of caseAttachments(); track item.attachmentId) {
+              <label class="ec-attach-row">
+                <input type="checkbox" [checked]="isStaged(item.attachmentId)" (change)="toggleCaseAttachment(item)" />
+                <mat-icon>description</mat-icon>
+                <span>{{ item.fileName || ('Attachment #' + item.attachmentId) }}</span>
+              </label>
+            }
+          }
+        </div>
+      }
+
+      @if (sendError()) {
+        <div class="ec-send-error"><mat-icon>error_outline</mat-icon> {{ sendError() }}</div>
+      }
+    </div>
+
+    <div class="ec-footer">
+      <button mat-button type="button" class="ec-attach-toggle" (click)="toggleAttachPicker()">
+        <mat-icon>attach_file</mat-icon> Attach Files
+      </button>
+      <div class="ec-footer-actions">
+        <button mat-stroked-button type="button" (click)="close()">Discard</button>
+        <button mat-raised-button type="button" class="ec-send-btn" [disabled]="!canSend" (click)="send()">
+          <mat-icon>send</mat-icon> {{ sending() ? 'Sending…' : 'Send' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}

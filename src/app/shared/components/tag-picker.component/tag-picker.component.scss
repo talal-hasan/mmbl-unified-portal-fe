@@ -1,0 +1,64 @@
+$red: #dc2626; $text: #111827; $text-2: #4b5563; $muted: #9ca3af;
+$line-gray: #eaeaea; $bg: #f9fafb;
+
+.tp-wrap { position: relative; }
+
+.tp-chips {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+}
+
+.tp-chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  background: #FEF2F2; color: #991B1B; border: 1px solid #FECACA;
+  border-radius: 999px; padding: 3px 4px 3px 10px; font-size: 12px; font-weight: 600;
+
+  button { border: none; background: none; padding: 0; cursor: pointer; display: flex; color: #991B1B; opacity: .6; }
+  button:hover { opacity: 1; }
+  mat-icon { font-size: 14px; width: 14px; height: 14px; }
+}
+
+.tp-add-btn {
+  display: inline-flex; align-items: center; gap: 4px;
+  border: 1px dashed $line-gray; background: #fff; color: $text-2;
+  border-radius: 999px; padding: 4px 10px 4px 8px; font-size: 12px; font-weight: 600; cursor: pointer;
+  transition: all .15s;
+  mat-icon { font-size: 15px; width: 15px; height: 15px; }
+  &:hover { border-color: $red; color: $red; background: #FEF2F2; }
+}
+
+.tp-overlay { position: fixed; inset: 0; z-index: 40; }
+
+.tp-dropdown {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 41;
+  width: 260px; max-width: 80vw; background: #fff; border: 1px solid $line-gray; border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.12); padding: 8px; animation: tp-fade .12s ease;
+}
+@keyframes tp-fade { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+
+.tp-search {
+  width: 100%; border: 1px solid $line-gray; border-radius: 7px; padding: 7px 10px;
+  font-size: 12.5px; font-family: inherit; margin-bottom: 6px;
+  &:focus { outline: none; border-color: $red; }
+}
+
+.tp-list { max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+
+.tp-option {
+  display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
+  border: none; background: none; padding: 7px 8px; border-radius: 6px; font-size: 12.5px; color: $text;
+  cursor: pointer; transition: background .12s;
+  mat-icon { font-size: 16px; width: 16px; height: 16px; color: $muted; }
+  &:hover { background: $bg; }
+}
+
+.tp-create {
+  color: $red; font-weight: 600; border-top: 1px solid $line-gray; margin-top: 2px; padding-top: 8px;
+  mat-icon { color: $red; }
+  &:disabled { opacity: .6; cursor: not-allowed; }
+}
+
+.tp-empty {
+  display: flex; align-items: center; gap: 6px; font-size: 12px; color: $muted; padding: 8px;
+  .spin { animation: tp-spin 1s linear infinite; font-size: 15px; width: 15px; height: 15px; }
+}
+@keyframes tp-spin { to { transform: rotate(360deg); } }

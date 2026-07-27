@@ -463,3 +463,373 @@ mat-chip {
     grid-template-columns: 1fr;
   }
 }
+
+// ═══ Command Center — Team + Holidays, single-screen premium panel ═══════
+$line-gray: #EAEAEA;
+$card-shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 1px 3px rgba(0, 0, 0, .05);
+$grad-tab: linear-gradient(120deg, #E11D48 0%, #BE123C 55%, #9F1239 100%);
+
+.command-center-card {
+  position: relative;
+  overflow: hidden;
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    background: $grad-tab;
+  }
+
+  mat-card-title {
+    display: flex; align-items: center; gap: 8px;
+    mat-icon { color: #dc2626; }
+  }
+}
+
+.command-center-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 20px;
+
+  .command-center-card.solo & {
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    max-width: 900px;
+  }
+}
+
+.tags-chip-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.tag-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  background: #FEF2F2; color: #991B1B; border: 1px solid #FECACA;
+  border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 600;
+  mat-icon { font-size: 14px; width: 14px; height: 14px; }
+}
+.cc-form-error { margin: -6px 0 12px; font-size: 11.5px; color: #DC2626; }
+
+.cc-panel {
+  border: 1px solid $line-gray;
+  border-radius: 12px;
+  background: #FAFAFA;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cc-panel-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-bottom: 4px;
+
+  h3 {
+    display: flex; align-items: center; gap: 7px;
+    margin: 0; font-size: 15px; font-weight: 700; color: #111827;
+    mat-icon { font-size: 18px; width: 18px; height: 18px; color: #dc2626; }
+  }
+}
+
+.cc-add-btn {
+  width: 32px; height: 32px; border: none; border-radius: 8px;
+  background: $grad-tab; color: #fff; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: filter .15s;
+  mat-icon { font-size: 18px; width: 18px; height: 18px; }
+  &:hover { filter: brightness(1.08); }
+}
+
+.cc-hint {
+  display: flex; align-items: center; gap: 6px; margin: 4px 0 14px;
+  font-size: 11.5px; color: #9CA3AF;
+  mat-icon { font-size: 14px; width: 14px; height: 14px; flex-shrink: 0; }
+}
+
+.cc-form {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  padding: 12px; background: #fff; border: 1px solid $line-gray; border-radius: 9px;
+  margin-bottom: 14px;
+}
+
+.cc-scroll {
+  max-height: 280px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.tm-input {
+  flex: 1 1 130px; height: 36px; padding: 0 11px;
+  border: 1px solid $line-gray; border-radius: 7px; font-size: 12.5px; font-family: inherit;
+  &:focus { outline: none; border-color: #dc2626; }
+}
+
+.tm-save-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 38px; padding: 0 16px; border: none; border-radius: 7px;
+  background: $grad-tab; color: #fff; font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: filter .15s;
+  mat-icon { font-size: 16px; width: 16px; height: 16px; }
+  &:hover { filter: brightness(1.08); }
+  &:disabled { opacity: .5; cursor: not-allowed; filter: none; }
+}
+
+.team-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px;
+}
+
+.team-member-card {
+  display: flex; align-items: center; gap: 12px;
+  padding: 14px; border: 1px solid $line-gray; border-radius: 10px;
+  box-shadow: $card-shadow; background: #fff; position: relative;
+  transition: box-shadow .15s, transform .15s;
+  &:hover { box-shadow: 0 4px 6px rgba(0,0,0,.07); transform: translateY(-2px); }
+}
+
+.tm-avatar {
+  flex-shrink: 0; width: 42px; height: 42px; border-radius: 10px;
+  background: $grad-tab; color: #fff; font-size: 14px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+}
+
+.tm-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.tm-name  { font-size: 13.5px; font-weight: 700; color: #111827; }
+.tm-title { font-size: 11.5px; color: #6B7280; }
+.tm-email { font-size: 11.5px; color: #9CA3AF; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.tm-remove-btn {
+  flex-shrink: 0; width: 26px; height: 26px; border: none; background: none;
+  border-radius: 6px; color: #9CA3AF; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  transition: all .15s;
+  mat-icon { font-size: 15px; width: 15px; height: 15px; }
+  &:hover { background: #FEF2F2; color: #dc2626; }
+}
+
+.team-empty {
+  display: flex; flex-direction: column; align-items: center; padding: 48px 24px; color: #9CA3AF;
+  mat-icon { font-size: 44px; width: 44px; height: 44px; margin-bottom: 10px; opacity: .5; }
+  p { margin: 0; font-size: 13.5px; }
+}
+
+.holiday-list { display: flex; flex-direction: column; gap: 8px; }
+
+.holiday-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 14px; border: 1px solid $line-gray; border-radius: 8px;
+  box-shadow: $card-shadow; background: #fff;
+  mat-icon:first-child { font-size: 17px; width: 17px; height: 17px; color: #F87171; }
+}
+
+.holiday-date {
+  font-family: 'IBM Plex Mono', monospace; font-size: 12.5px; font-weight: 700;
+  color: #111827; background: #F9FAFB; padding: 3px 8px; border-radius: 5px; flex-shrink: 0;
+}
+.holiday-name { flex: 1; font-size: 13.5px; color: #374151; }
+
+// ═══ Command Center — Welcome / Focus / Quick Actions / Work Queue / Insights ═══
+$cc-red: #dc2626;
+
+.section-header {
+  display: flex; align-items: flex-start; gap: 10px;
+  margin: 28px 0 14px;
+
+  &:first-child { margin-top: 0; }
+
+  .section-accent {
+    width: 3px; height: 30px; border-radius: 2px; flex-shrink: 0; margin-top: 2px;
+    background: $grad-tab;
+  }
+
+  h3 { margin: 0; font-size: 16px; font-weight: 700; color: #111827; }
+  p  { margin: 2px 0 0; font-size: 12.5px; color: #9CA3AF; }
+}
+
+// ── 1. Welcome ──────────────────────────────────────────────────────────────
+.cc-welcome {
+  display: flex; align-items: center; gap: 16px;
+  background: #fff; border: 1px solid $line-gray; border-radius: 14px;
+  box-shadow: $card-shadow; padding: 20px 24px; margin-bottom: 4px;
+  position: relative; overflow: hidden;
+  animation: cc-fade-up .3s ease both;
+
+  &::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+    background: $grad-tab;
+  }
+}
+
+.cc-welcome-avatar {
+  flex-shrink: 0; width: 52px; height: 52px; border-radius: 14px;
+  background: $grad-tab; color: #fff; font-size: 17px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+}
+
+.cc-welcome-body {
+  flex: 1; min-width: 0;
+  h2 { margin: 0 0 4px; font-size: 19px; font-weight: 700; color: #111827; }
+  p  { margin: 0; font-size: 13px; color: #6B7280; line-height: 1.6; }
+}
+
+.cc-welcome-meta {
+  display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0;
+
+  .cc-welcome-role {
+    text-transform: capitalize; font-size: 11px; font-weight: 700; letter-spacing: .3px;
+    background: #FEF2F2; color: $cc-red; padding: 3px 10px; border-radius: 999px;
+  }
+  .cc-welcome-date { font-size: 11.5px; color: #9CA3AF; }
+}
+
+// ── 2. Today's Focus ────────────────────────────────────────────────────────
+.focus-hero {
+  display: flex; flex-wrap: wrap; gap: 12px;
+}
+
+.focus-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 14px 18px; border-radius: 12px; border: 1px solid $line-gray;
+  background: #fff; box-shadow: $card-shadow; font-size: 13.5px; font-weight: 600;
+  color: #374151; transition: transform .15s, box-shadow .15s;
+  animation: cc-fade-up .3s ease both;
+
+  &:hover { transform: translateY(-2px); box-shadow: 0 4px 6px rgba(0,0,0,.07); }
+
+  mat-icon { font-size: 20px; width: 20px; height: 20px; }
+
+  &.tone-critical { border-color: #FECACA; background: #FEF2F2; color: #991B1B; mat-icon { color: #DC2626; } }
+  &.tone-warning  { border-color: #FDE68A; background: #FFFBEB; color: #92400E; mat-icon { color: #F59E0B; } }
+  &.tone-info     { border-color: #BFDBFE; background: #EFF6FF; color: #1E40AF; mat-icon { color: #3B82F6; } }
+  &.tone-good     { border-color: #BBF7D0; background: #F0FDF4; color: #166534; mat-icon { color: #10B981; } }
+}
+
+// ── 4. Quick Actions ────────────────────────────────────────────────────────
+.quick-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+}
+
+.qa-btn {
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  padding: 16px 10px; border: 1px solid $line-gray; border-radius: 12px;
+  background: #fff; box-shadow: $card-shadow; cursor: pointer;
+  font-size: 12.5px; font-weight: 600; color: #374151;
+  transition: all .15s; font-family: inherit;
+
+  mat-icon { font-size: 24px; width: 24px; height: 24px; color: $cc-red; }
+
+  &:hover {
+    transform: translateY(-2px); box-shadow: 0 4px 6px rgba(0,0,0,.07);
+    border-color: #FECACA; background: #FEF2F2;
+  }
+}
+
+// ── standalone KPI grid (top of page, before charts) ────────────────────────
+.kpi-grid.standalone {
+  margin-bottom: 4px;
+}
+
+// ── 6. My Work Queue ─────────────────────────────────────────────────────────
+.work-queue {
+  background: #fff; border: 1px solid $line-gray; border-radius: 14px;
+  box-shadow: $card-shadow; overflow: hidden;
+}
+
+.wq-row {
+  display: flex; align-items: center; gap: 14px;
+  padding: 12px 18px; border-bottom: 1px solid #F3F4F6; cursor: pointer;
+  transition: background .12s;
+  &:last-child { border-bottom: none; }
+  &:hover { background: #FAFAFA; }
+
+  .wq-id {
+    font-family: 'IBM Plex Mono', monospace; font-size: 11px; font-weight: 700;
+    background: #F5F5F5; padding: 3px 8px; border-radius: 5px; color: #374151; flex-shrink: 0;
+  }
+  .wq-title { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; color: #111827;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wq-status {
+    flex-shrink: 0; font-size: 10.5px; font-weight: 700; text-transform: uppercase;
+    padding: 3px 9px; border-radius: 5px; letter-spacing: .3px;
+    &.status-assigned  { background: #EFF6FF; color: #1D4ED8; }
+    &.status-working   { background: #FFFBEB; color: #92400E; }
+    &.status-completed { background: #F0FDF4; color: #166534; }
+    &.status-breached  { background: #FEF2F2; color: #991B1B; }
+  }
+  .wq-date { flex-shrink: 0; font-size: 11.5px; color: #9CA3AF; width: 72px; text-align: right; }
+  mat-icon { flex-shrink: 0; color: #D1D5DB; font-size: 18px; width: 18px; height: 18px; }
+}
+
+.wq-empty {
+  display: flex; flex-direction: column; align-items: center; padding: 40px 20px; color: #9CA3AF;
+  mat-icon { font-size: 38px; width: 38px; height: 38px; margin-bottom: 8px; opacity: .5; color: #10B981; }
+  p { margin: 0; font-size: 13px; }
+}
+
+// ── 9. Smart Insights ────────────────────────────────────────────────────────
+.insights-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+}
+
+.insight-card {
+  display: flex; align-items: flex-start; gap: 12px;
+  padding: 14px 16px; border-radius: 12px; border: 1px solid #FDE68A;
+  background: #FFFBEB; box-shadow: $card-shadow;
+
+  mat-icon { font-size: 20px; width: 20px; height: 20px; color: #D97706; flex-shrink: 0; margin-top: 1px; }
+  p { margin: 0; font-size: 12.5px; color: #78350F; line-height: 1.5; }
+
+  &.insight-good {
+    border-color: #BBF7D0; background: #F0FDF4;
+    mat-icon { color: #10B981; }
+    p { color: #166534; }
+  }
+}
+
+@keyframes cc-fade-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+// ═══ Operational KPI cards (top of Overview) — unique class names to avoid
+// collision with legacy .kpi-item/.kpi-icon rules elsewhere in this feature ═══
+.ov-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.ov-kpi-item {
+  display: flex; align-items: center; gap: 14px;
+  background: #fff; border: 1px solid $line-gray; border-radius: 12px;
+  box-shadow: $card-shadow; padding: 16px 18px;
+  transition: transform .15s, box-shadow .15s;
+  animation: cc-fade-up .3s ease both;
+  cursor: default;
+
+  &:hover { transform: translateY(-2px); box-shadow: 0 4px 6px rgba(0,0,0,.07); }
+
+  &.cdk-drag-preview {
+    box-shadow: 0 10px 24px rgba(0,0,0,.18);
+    border-color: #FECACA;
+  }
+  &.cdk-drag-placeholder { opacity: .3; }
+  &.cdk-drag-animating { transition: transform 200ms cubic-bezier(0,0,.2,1); }
+}
+
+.ov-kpi-drag-handle {
+  flex-shrink: 0; cursor: grab; color: #D1D5DB; display: flex; align-items: center;
+  margin-left: -6px;
+  mat-icon { font-size: 18px; width: 18px; height: 18px; }
+  &:active { cursor: grabbing; }
+  &:hover { color: #dc2626; }
+}
+
+.ov-kpi-icon {
+  flex-shrink: 0; width: 42px; height: 42px; border-radius: 11px;
+  display: flex; align-items: center; justify-content: center;
+  mat-icon { font-size: 22px; width: 22px; height: 22px; }
+}
+
+.ov-kpi-details { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ov-kpi-value { font-size: 22px; font-weight: 700; color: #111827; font-family: 'IBM Plex Mono', monospace; line-height: 1.1; }
+.ov-kpi-label { font-size: 11.5px; font-weight: 600; color: #6B7280; text-transform: uppercase; letter-spacing: .4px; }

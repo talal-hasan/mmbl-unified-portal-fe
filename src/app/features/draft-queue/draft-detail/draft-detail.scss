@@ -197,6 +197,7 @@ $priority-colors: (
   mat-icon { font-size:14px; width:14px; height:14px; color:$muted; }
   .sep { color:#D1D5DB; }
 }
+.dd-stat-tags { flex: 1 1 200px; min-width: 180px; }
 .dd-header-badges { display:flex; flex-direction:column; gap:6px; align-items:flex-end; }
 
 .att-badge {
@@ -1110,6 +1111,13 @@ select.req-input { cursor: pointer; }
 .thread-userid-apply { background: $grad-tab; color: #fff; border: none; &:hover { filter: brightness(1.08); } }
 .thread-refresh-btn { width: 26px; padding: 0; justify-content: center; margin-left: auto;
   mat-icon.spin { animation: spin 1s linear infinite; } }
+.thread-new-msg-btn {
+  display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px;
+  border: none; background: $grad-tab; color: #fff; border-radius: 6px; font-size: 11px; font-weight: 600;
+  cursor: pointer; transition: filter .15s;
+  mat-icon { font-size: 14px; width: 14px; height: 14px; }
+  &:hover { filter: brightness(1.08); }
+}
 .thread-userid-input {
   flex: 1; height: 26px; border: 1px solid $line; border-radius: 6px; padding: 0 8px; font-size: 12px;
   font-family: 'DM Sans', sans-serif;
@@ -1142,6 +1150,17 @@ select.req-input { cursor: pointer; }
 .thread-msg-chevron { flex-shrink: 0; color: $muted; }
 
 .thread-msg-body-wrap { padding: 0 12px 14px; border-top: 1px solid #F5F5F5; margin-top: 2px; padding-top: 12px; }
+
+.thread-msg-actions {
+  display: flex; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid #F5F5F5;
+}
+.tma-btn {
+  display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 12px;
+  border: 1px solid $line-gray; background: #fff; border-radius: 7px; font-size: 12px; font-weight: 600;
+  color: $text2; cursor: pointer; transition: all .15s; font-family: 'DM Sans', sans-serif;
+  mat-icon { font-size: 15px; width: 15px; height: 15px; }
+  &:hover { background: #F3F4F6; border-color: $hred; color: $hred; }
+}
 
 // ── Thread message: Message (rendered HTML) vs Text (draggable) subtabs ─────
 .thread-msg-subtabs {

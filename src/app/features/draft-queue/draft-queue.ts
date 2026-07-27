@@ -7,6 +7,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MatRippleModule } from '@angular/material/core';
 import { SelectionModel } from '@angular/cdk/collections';
 import { DraftQueueService, DraftCaseApi } from './draft-queue.service';
 
@@ -16,7 +17,7 @@ import { DraftQueueService, DraftCaseApi } from './draft-queue.service';
   imports: [
     CommonModule, FormsModule,
     MatIconModule, MatTooltipModule, MatMenuModule,
-    MatSnackBarModule, MatProgressSpinnerModule,
+    MatSnackBarModule, MatProgressSpinnerModule, MatRippleModule,
   ],
   templateUrl: './draft-queue.html',
   styleUrl: './draft-queue.scss',

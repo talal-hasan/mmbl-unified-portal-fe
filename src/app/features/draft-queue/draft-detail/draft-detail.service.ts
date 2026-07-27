@@ -14,7 +14,7 @@ export interface DraftDetailData {
   caseNo: string;
   caseStatus: string;
   priority: string;
-  tags: string[];
+  tags: { id: number; name: string }[];
   assignedTo: string | null;
   // ── Department routing (PENDING backend — see note below) ─────────────────
   // Per design discussion: `initiatorDepartment` decides which form this page
@@ -282,6 +282,26 @@ export interface EmailThreadMessage {
 }
 export interface EmailThreadResponse {
   value: EmailThreadMessage[];
+}
+
+// ── Send mail (real endpoint) ─────────────────────────────────────────────
+// POST /mmbl/api/v1/email/conversation/send-mail
+export interface SendMailAttachment {
+  '@odata.type': '#microsoft.graph.fileAttachment';
+  name: string;
+  contentType: string;
+  contentBytes: string; // base64
+}
+export interface SendMailPayload {
+  caseNo: string;
+  messageId: string;
+  userId: string;
+  message: {
+    subject: string;
+    body: { contentType: 'HTML' | 'Text'; content: string };
+    toRecipients: { emailAddress: { address: string } }[];
+    attachments: SendMailAttachment[];
+  };
 }
 
 @Injectable({ providedIn: 'root' })
@@ -582,13 +602,98 @@ export class DraftDetailService {
         catchError(err => of({ error: err.error?.message ?? err.message ?? 'Failed to load email thread' })),
         map(res => {
           if ('error' in res) return { messages: null, error: res.error as string };
-          // Outlook returns newest-first; show the conversation chronologically (oldest → newest)
+          // Show newest message first (Outlook-style thread ordering).
           const sorted = [...(res.value ?? [])].sort(
-            (a, b) => new Date(a.sentDateTime).getTime() - new Date(b.sentDateTime).getTime()
+            (a, b) => new Date(b.sentDateTime).getTime() - new Date(a.sentDateTime).getTime()
           );
           return { messages: sorted, error: null };
         })
       );
+  }
+
+  // ── Send mail (real endpoint) ───────────────────────────────────────────
+  // POST /mmbl/api/v1/email/conversation/send-mail
+  // Single endpoint for New/Reply/Reply All/Forward — there's no action
+  // discriminator server-side. `messageId` is always the id of the latest
+  // message in the thread (per backend contract); Reply/Reply-All/Forward
+  // semantics are purely client-side (recipient list, subject prefix, quoted
+  // body). NOTE: schema has no ccRecipients field — Reply All folds original
+  // cc recipients into toRecipients since there's nowhere else to put them.
+  sendingMail = signal(false);
+  sendMailError = signal<string | null>(null);
+
+  sendMail(payload: SendMailPayload) {
+    this.sendingMail.set(true);
+    this.sendMailError.set(null);
+
+    return this.http.post<{ status: number; message: string }>(
+      `${this.base}/email/conversation/send-mail`,
+      payload
+    ).pipe(
+      catchError(err => {
+        this.sendMailError.set(err.error?.message ?? err.message ?? 'Failed to send email');
+        return of(null);
+      }),
+      finalize(() => this.sendingMail.set(false))
+    );
+  }
+
+  /** Fetches a case attachment's raw bytes and base64-encodes them for the send-mail attachments[] array. */
+  attachmentToGraphAttachment(caseNo: string, item: AttachmentItem) {
+    return this.http.get(this.contentUrl(caseNo, item.attachmentId), { responseType: 'blob', observe: 'response' }).pipe(
+      map(res => {
+        const contentType = res.headers.get('Content-Type') || item.contentType || 'application/octet-stream';
+        const blob = res.body as Blob;
+        const name = item.fileName || `attachment-${item.attachmentId}`;
+        return { blob, contentType, name };
+      })
+    );
+  }
+
+  // ── Tags (real endpoint) ──────────────────────────────────────────────────
+  // GET /mmbl/api/v1/case-management/tags, POST .../tags {tagName, active}
+  readonly tags = signal<{ id: number; name: string }[]>([]);
+  readonly tagsLoading = signal(false);
+  readonly tagsError = signal<string | null>(null);
+  private tagsLoaded = false;
+
+  loadTags(force = false): void {
+    if (this.tagsLoaded && !force) return;
+    this.tagsLoading.set(true);
+    this.tagsError.set(null);
+
+    this.http.get<{ status: string; data: { tagId: number; tagName: string; active: boolean }[] }>(
+      `${this.base}/case-management/tags`
+    ).pipe(
+      catchError(err => {
+        this.tagsError.set(err.error?.message ?? err.message ?? 'Failed to load tags');
+        return of(null);
+      }),
+      finalize(() => this.tagsLoading.set(false))
+    ).subscribe(res => {
+      if (res?.data) {
+        this.tags.set(res.data.filter(t => t.active !== false).map(t => ({ id: t.tagId, name: t.tagName })));
+        this.tagsLoaded = true;
+      }
+    });
+  }
+
+  createTag(tagName: string) {
+    return this.http.post<{ status: string; data: { tagId: number; tagName: string; active: boolean } }>(
+      `${this.base}/case-management/tags`,
+      { tagName, active: true }
+    ).pipe(
+      tap(res => {
+        if (res?.data) {
+          const newTag = { id: res.data.tagId, name: res.data.tagName };
+          this.tags.update(list => list.some(t => t.id === newTag.id) ? list : [...list, newTag]);
+        }
+      }),
+      catchError(err => {
+        this.tagsError.set(err.error?.message ?? err.message ?? 'Failed to create tag');
+        return of(null);
+      })
+    );
   }
 
   clear(): void {

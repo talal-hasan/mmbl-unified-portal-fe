@@ -901,19 +901,31 @@
 
   .analytics-grid {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
     gap: 20px;
+    align-items: start;
 
     .chart-card {
       background: #ffffff;
-      border-radius: 12px;
-      border: 2px solid #000000;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-      transition: all 0.3s ease;
+      border-radius: 14px;
+      border: 1px solid #EAEAEA;
+      box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 1px 3px rgba(0,0,0,.05);
+      transition: all 0.2s ease;
+      position: relative;
+      overflow: hidden;
+      animation: cc-fade-up .3s ease both;
+
+      &::before {
+        content: '';
+        position: absolute;
+        top: 0; left: 0; right: 0; height: 3px;
+        background: linear-gradient(120deg, #E11D48 0%, #BE123C 55%, #9F1239 100%);
+      }
 
       &:hover {
         box-shadow: 0 4px 6px rgba(0, 0, 0, 0.07);
         transform: translateY(-2px);
+        border-color: #E0E0E0;
       }
 
       &.wide {
@@ -924,15 +936,15 @@
         padding: 20px 20px 0;
 
         mat-card-title {
-          font-size: 18px;
+          font-size: 16px;
           font-weight: 700;
-          color: #000000;
+          color: #111827;
           margin-bottom: 4px;
         }
 
         mat-card-subtitle {
-          font-size: 13px;
-          color: #4a4a4a;
+          font-size: 12.5px;
+          color: #6B7280;
           font-weight: 500;
         }
       }

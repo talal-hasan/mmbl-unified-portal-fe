@@ -28,25 +28,28 @@
     </div>
 
     <div class="cd-topbar-actions">
-      <button class="cd-btn cd-btn-email" (click)="openEmailComposer()">
-        <mat-icon>email</mat-icon> Send Email
-      </button>
-      <button class="cd-btn cd-btn-todo" (click)="openTodoForm()">
+      <button class="cd-btn cd-btn-todo" (click)="openTodoForm()" [disabled]="isClosedCase()">
         <mat-icon>add_task</mat-icon> Create TODO
       </button>
-      <button class="cd-btn cd-btn-assign" (click)="openAssignDialog()">
+      <button class="cd-btn cd-btn-assign" (click)="openAssignDialog()" [disabled]="isClosedCase()">
         <mat-icon>person_add</mat-icon> Assign
       </button>
-      <button class="cd-btn cd-btn-assign" (click)="openRouteDialog()">
+      <button class="cd-btn cd-btn-assign" (click)="openRouteDialog()" [disabled]="isClosedCase()">
         <mat-icon>call_split</mat-icon> Route to Dept
       </button>
-      <button class="cd-btn cd-btn-close" (click)="openCloseDialog()">
+      <button class="cd-btn cd-btn-close" (click)="openCloseDialog()" [disabled]="isClosedCase()" [matTooltip]="isClosedCase() ? 'Case is already closed' : ''">
         <mat-icon>task_alt</mat-icon> Close Case
       </button>
-      <button class="cd-btn cd-btn-save" (click)="saveChanges()" [disabled]="!hasUnsavedChanges || saving()">
+      <button class="cd-btn cd-btn-save" (click)="saveChanges()" [disabled]="!hasUnsavedChanges || saving() || isClosedCase()">
         <mat-icon>save</mat-icon> {{ saving() ? 'Saving…' : 'Save Changes' }}
       </button>
     </div>
+  </div>
+
+  <!-- Closed-case banner — fully read-only, no edits or actions allowed -->
+  <div class="closed-case-banner" *ngIf="isClosedCase()">
+    <mat-icon>lock</mat-icon>
+    <span>This case is <strong>closed</strong> and is read-only. Fields, attachments, and actions are disabled.</span>
   </div>
 
   <!-- ═══════════════ CASE TITLE HEADER — compact enterprise summary panel ═══════════════ -->
@@ -62,6 +65,10 @@
       <div class="dd-stat" *ngIf="tatValue() != null">
         <span class="dd-stat-label">TAT</span>
         <span class="dd-stat-value">{{ tatValue() }} day{{ tatValue() === 1 ? '' : 's' }}</span>
+      </div>
+      <div class="dd-stat dd-stat-tags">
+        <span class="dd-stat-label">Tags</span>
+        <app-tag-picker [selected]="selectedTags()" (selectedChange)="updateTags($event)" [disabled]="isClosedCase()"></app-tag-picker>
       </div>
     </div>
     <div class="dd-header-main">
@@ -79,122 +86,6 @@
     </div>
   </div>
 
-
-  <!-- ═══════════════ EMAIL COMPOSER OVERLAY ═══════════════ -->
-  <div class="email-composer-overlay" *ngIf="showEmailComposer" (click)="closeEmailComposer()"></div>
-  <div class="email-composer-panel" *ngIf="showEmailComposer">
-    <div class="email-composer-container">
-      <div class="email-composer-header">
-        <div class="header-icon"><mat-icon>send</mat-icon></div>
-        <div class="header-text">
-          <h3>Send Email</h3>
-          <p>Case: {{ caseNo }} - {{ caseTitle }}</p>
-        </div>
-        <div class="header-templates">
-          <button mat-button [matMenuTriggerFor]="templateMenu" class="template-btn">
-            <mat-icon>insert_drive_file</mat-icon> Use Template
-          </button>
-          <mat-menu #templateMenu="matMenu">
-            <button mat-menu-item (click)="useEmailTemplate('request_info')"><mat-icon>info</mat-icon> Request Information</button>
-            <button mat-menu-item (click)="useEmailTemplate('update')"><mat-icon>update</mat-icon> Status Update</button>
-            <button mat-menu-item (click)="useEmailTemplate('approval')"><mat-icon>check_circle</mat-icon> Request Approval</button>
-            <button mat-menu-item (click)="useEmailTemplate('follow_up')"><mat-icon>schedule</mat-icon> Follow Up</button>
-          </mat-menu>
-        </div>
-        <button mat-icon-button (click)="closeEmailComposer()" class="close-btn-email"><mat-icon>close</mat-icon></button>
-      </div>
-
-      <form [formGroup]="emailForm" class="email-composer-content">
-        <div class="recipient-type-toggle">
-          <mat-button-toggle-group formControlName="recipientType" class="toggle-group">
-            <mat-button-toggle value="team"><mat-icon>people</mat-icon> Team Member</mat-button-toggle>
-            <mat-button-toggle value="customer"><mat-icon>person</mat-icon> Customer</mat-button-toggle>
-            <mat-button-toggle value="custom"><mat-icon>alternate_email</mat-icon> Custom</mat-button-toggle>
-          </mat-button-toggle-group>
-        </div>
-
-        <mat-form-field appearance="outline" class="full-width" *ngIf="emailForm.get('recipientType')?.value === 'team'">
-          <mat-label>To (Team Member)</mat-label>
-          <mat-select formControlName="teamRecipient" multiple>
-            <mat-option *ngFor="let member of teamMembers" [value]="member">
-              <div class="team-member-option">
-                <div class="member-avatar" [style.background-color]="member.color">{{ member.initials }}</div>
-                <div class="member-info">
-                  <div class="member-name">{{ member.name }}</div>
-                  <div class="member-email">{{ member.email }}</div>
-                </div>
-              </div>
-            </mat-option>
-          </mat-select>
-          <mat-icon matPrefix>people</mat-icon>
-        </mat-form-field>
-
-        <mat-form-field appearance="outline" class="full-width" *ngIf="emailForm.get('recipientType')?.value === 'customer'">
-          <mat-label>To (Customer)</mat-label>
-          <input matInput formControlName="customerEmail" placeholder="customer@email.com" readonly>
-          <mat-icon matPrefix>person</mat-icon>
-          <mat-hint>Customer email from case details</mat-hint>
-        </mat-form-field>
-
-        <mat-form-field appearance="outline" class="full-width" *ngIf="emailForm.get('recipientType')?.value === 'custom'">
-          <mat-label>To (Email Address)</mat-label>
-          <input matInput formControlName="customEmail" placeholder="email@example.com">
-          <mat-icon matPrefix>alternate_email</mat-icon>
-          <mat-error *ngIf="emailForm.get('customEmail')?.hasError('email')">Please enter a valid email address</mat-error>
-        </mat-form-field>
-
-        <mat-form-field appearance="outline" class="full-width" *ngIf="showCcBcc">
-          <mat-label>CC (Optional)</mat-label>
-          <input matInput formControlName="cc" placeholder="email@example.com">
-          <mat-icon matPrefix>mail</mat-icon>
-        </mat-form-field>
-
-        <mat-form-field appearance="outline" class="full-width">
-          <mat-label>Subject</mat-label>
-          <input matInput formControlName="subject" placeholder="Enter email subject">
-          <mat-icon matPrefix>subject</mat-icon>
-          <mat-error *ngIf="emailForm.get('subject')?.hasError('required')">Subject is required</mat-error>
-        </mat-form-field>
-
-        <div class="email-options">
-          <button mat-button type="button" (click)="showCcBcc = !showCcBcc" class="option-btn">
-            <mat-icon>{{ showCcBcc ? 'visibility_off' : 'visibility' }}</mat-icon>
-            {{ showCcBcc ? 'Hide' : 'Show' }} CC
-          </button>
-          <mat-checkbox formControlName="urgent" class="urgent-checkbox">Mark as Urgent</mat-checkbox>
-        </div>
-
-        <mat-form-field appearance="outline" class="full-width email-message-field">
-          <mat-label>Message</mat-label>
-          <textarea matInput formControlName="message" rows="8" placeholder="Type your message here..."></textarea>
-          <mat-icon matPrefix>message</mat-icon>
-          <mat-error *ngIf="emailForm.get('message')?.hasError('required')">Message is required</mat-error>
-        </mat-form-field>
-
-        <div class="email-attachments" *ngIf="emailAttachments.length > 0">
-          <div class="attachment-label"><mat-icon>attach_file</mat-icon><span>Attachments ({{ emailAttachments.length }})</span></div>
-          <div class="attachment-chips">
-            <mat-chip-set>
-              <mat-chip *ngFor="let attachment of emailAttachments" (removed)="removeEmailAttachment(attachment)">
-                <mat-icon>description</mat-icon> {{ attachment.name }}
-                <button matChipRemove><mat-icon>cancel</mat-icon></button>
-              </mat-chip>
-            </mat-chip-set>
-          </div>
-        </div>
-
-        <div class="form-actions">
-          <div class="left-actions">
-            <button mat-button type="button" class="attach-btn" (click)="attachCaseFiles()"><mat-icon>attach_file</mat-icon> Attach Files</button>
-          </div>
-          <div class="right-actions">
-            <button mat-stroked-button type="button" class="cancel-btn" (click)="closeEmailComposer()"><mat-icon>close</mat-icon> Cancel</button>
-            <button mat-raised-button type="button" class="send-btn" [disabled]="!emailForm.valid" (click)="sendEmail()"><mat-icon>send</mat-icon> Send Email</button>
-          </div>
-        </div>
-      </form>
-    </div>
-  </div>
 
   <!-- ═══════════════ TODO FORM OVERLAY ═══════════════ -->
   <div class="todo-form-overlay" *ngIf="showTodoForm" (click)="closeTodoForm()"></div>
@@ -523,7 +414,7 @@
       </ng-container>
 
       <!-- Requester card -->
-      <div class="cd-card">
+      <div class="cd-card" [class.field-locked]="isClosedCase()">
         <h3 class="cd-card-title"><mat-icon>badge</mat-icon> Requester</h3>
         <div class="req-grid">
           <div class="req-field">
@@ -565,7 +456,7 @@
       </div>
 
       <!-- Action Type card -->
-      <div class="cd-card">
+      <div class="cd-card" [class.field-locked]="isClosedCase()">
         <h3 class="cd-card-title"><mat-icon>gavel</mat-icon> Action Requested</h3>
         <div class="action-chips">
           @for (opt of actionTypeOptions; track opt.value) {
@@ -585,7 +476,7 @@
       </div>
 
       <!-- Case Classification card -->
-      <div class="cd-card">
+      <div class="cd-card" [class.field-locked]="isClosedCase()">
         <h3 class="cd-card-title"><mat-icon>category</mat-icon> Case Classification</h3>
         <div class="req-grid">
           <div class="req-field">
@@ -614,7 +505,7 @@
       </div>
 
       <!-- Subjects card -->
-      <div class="cd-card">
+      <div class="cd-card" [class.field-locked]="isClosedCase()">
         <div class="id-table-header">
           <h3 class="cd-card-title"><mat-icon>groups</mat-icon> Details</h3>
           <div class="header-actions">
@@ -777,7 +668,7 @@
               </p>
 
               <div class="files-toolbar">
-                <button class="upload-btn" (click)="triggerAttachmentUpload()">
+                <button class="upload-btn" (click)="triggerAttachmentUpload()" [disabled]="isClosedCase()" [matTooltip]="isClosedCase() ? 'Case is closed — attachments cannot be added' : ''">
                   <mat-icon>upload</mat-icon> Upload Attachment(s)
                 </button>
               </div>
@@ -793,9 +684,34 @@
                 <button (click)="draftSvc.loadAttachments(caseNo, true)">Retry</button>
               </div>
 
-              <div class="att-empty" *ngIf="!attachmentsLoading() && !draftSvc.attachmentsError() && attachments().length === 0">
+              <div class="att-empty" *ngIf="!attachmentsLoading() && !draftSvc.attachmentsError() && attachments().length === 0 && pendingAttachments().length === 0">
                 <mat-icon>folder_open</mat-icon>
                 <p>No attachments found</p>
+              </div>
+
+              <!-- Staged attachments — instant, appear before any network call.
+                   Actual upload happens when Save is clicked. -->
+              <div class="att-list pending-att-list" *ngIf="pendingAttachments().length > 0">
+                <div class="att-item pending" *ngFor="let p of pendingAttachments()"
+                     [class.uploading]="p.status === 'uploading'" [class.error]="p.status === 'error'">
+                  <div class="att-icon pending-icon">
+                    <mat-spinner diameter="20" *ngIf="p.status === 'uploading'"></mat-spinner>
+                    <mat-icon *ngIf="p.status === 'error'">error_outline</mat-icon>
+                    <mat-icon *ngIf="p.status !== 'uploading' && p.status !== 'error'">schedule</mat-icon>
+                  </div>
+                  <div class="att-info">
+                    <span class="att-name">{{ p.name }}</span>
+                    <span class="att-hint">
+                      {{ formatBytes(p.sizeBytes) }} ·
+                      <ng-container *ngIf="p.status === 'uploading'">Uploading…</ng-container>
+                      <ng-container *ngIf="p.status === 'error'">{{ p.errorMessage || 'Upload failed — will retry on next Save' }}</ng-container>
+                      <ng-container *ngIf="p.status !== 'uploading' && p.status !== 'error'">Pending — uploads when you click Save</ng-container>
+                    </span>
+                  </div>
+                  <button class="att-remove-btn" *ngIf="p.status !== 'uploading'" (click)="removePendingAttachment(p.id)" matTooltip="Remove">
+                    <mat-icon>close</mat-icon>
+                  </button>
+                </div>
               </div>
 
               <div class="att-list" *ngIf="!selectedAttachmentApi() && attachments().length > 0">
@@ -882,6 +798,9 @@
                 <button class="thread-refresh-btn" (click)="loadEmailThread(true)" [disabled]="emailThreadLoading()" matTooltip="Refresh thread">
                   <mat-icon [class.spin]="emailThreadLoading()">refresh</mat-icon>
                 </button>
+                <button class="thread-new-msg-btn" (click)="composer.open(composerSeedNew())" [disabled]="isClosedCase()">
+                  <mat-icon>edit</mat-icon> New Message
+                </button>
               </div>
 
               <div class="empty-state" *ngIf="emailThreadLoading()">
@@ -928,6 +847,18 @@
                              (mouseup)="onSelectableMouseUp($event, msg.subject)"
                              [innerHTML]="highlightedHtml(stripHtmlToText(msg.body.content))"></pre>
                       </ng-container>
+
+                      <div class="thread-msg-actions">
+                        <button class="tma-btn" (click)="composer.open(composerSeedReply(msg))" [disabled]="isClosedCase()">
+                          <mat-icon>reply</mat-icon> Reply
+                        </button>
+                        <button class="tma-btn" (click)="composer.open(composerSeedReplyAll(msg))" [disabled]="isClosedCase()">
+                          <mat-icon>reply_all</mat-icon> Reply All
+                        </button>
+                        <button class="tma-btn" (click)="composer.open(composerSeedForward(msg))" [disabled]="isClosedCase()">
+                          <mat-icon>forward</mat-icon> Forward
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -1151,5 +1082,13 @@
       </div>
     </div>
   }
+
+  <app-email-composer #composer
+    [caseNo]="caseNo"
+    [caseTitle]="caseTitle"
+    [userId]="emailUserId()"
+    [messageId]="latestMessageId()"
+    [caseAttachments]="attachments()">
+  </app-email-composer>
 
 </div>

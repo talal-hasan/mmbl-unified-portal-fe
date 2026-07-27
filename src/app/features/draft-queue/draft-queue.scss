@@ -22,6 +22,11 @@ $shadow-xs: 0 1px 2px rgba(0,0,0,.05);
 $shadow-sm: 0 1px 3px rgba(0,0,0,.08);
 $shadow-md: 0 4px 6px rgba(0,0,0,.07);
 
+// ── Premium/enterprise tokens — matches cases.component.scss ────────────────
+$line-gray: #EAEAEA;
+$card-shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 1px 3px rgba(0, 0, 0, .05);
+$card-radius: 10px;
+
 // ── Animations ────────────────────────────────────────────────────────────────
 @keyframes fade-in-up {
   from { opacity: 0; transform: translateY(12px); }
@@ -51,83 +56,90 @@ $shadow-md: 0 4px 6px rgba(0,0,0,.07);
     gap: 16px;
     margin-bottom: 12px;
 
-    .analytics-card {
+    .stat-card {
       background: $bg-secondary;
-      border-radius: 12px;
-      padding: 8px 12px;
-      box-shadow: $shadow-sm;
-      border: 2px solid $accent-black;
+      border-radius: $card-radius;
+      padding: 16px 18px;
+      box-shadow: $card-shadow;
+      border: 1px solid $line-gray;
       display: flex;
       align-items: center;
-      gap: 12px;
-      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      gap: 14px;
+      cursor: default;
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
       position: relative;
       overflow: hidden;
-      cursor: default;
 
       &::before {
         content: '';
         position: absolute;
         top: 0; left: 0;
-        width: 4px; height: 100%;
-        transition: width 0.3s ease;
+        width: 3px; height: 100%;
+        transition: width 0.2s ease;
       }
 
       &:hover {
         box-shadow: $shadow-md;
         transform: translateY(-2px);
-        &::before { width: 8px; }
+        border-color: #E0E0E0;
+        &::before { width: 4px; }
+        .stat-icon { transform: scale(1.06); }
       }
 
-      // colour-code by card type
-      &.awaiting    { &::before { background: $accent-orange; } }
-      &.high-conf   { &::before { background: $accent-green;  } }
-      &.suggestions { &::before { background: $accent-blue;   } }
-      &.selected-count { &::before { background: $accent-red; } }
+      // colour-code by card type — monotone red family
+      &.awaiting        { &::before { background: #F87171; } }
+      &.high-conf       { &::before { background: #EF4444; } }
+      &.suggestions     { &::before { background: #DC2626; } }
+      &.selected-count  { &::before { background: #991B1B; } }
 
-      .card-content {
-        flex: 1;
+      .stat-icon {
+        flex-shrink: 0;
+        width: 42px; height: 42px;
+        border-radius: 11px;
+        display: flex; align-items: center; justify-content: center;
+        transition: transform 0.2s ease;
+        mat-icon { font-size: 22px; width: 22px; height: 22px; }
+      }
+
+      &.awaiting .stat-icon       { background: #FEF2F2; mat-icon { color: #F87171; } }
+      &.high-conf .stat-icon      { background: #FEE2E2; mat-icon { color: #EF4444; } }
+      &.suggestions .stat-icon    { background: #FEE2E2; mat-icon { color: #DC2626; } }
+      &.selected-count .stat-icon { background: #FCE4E4; mat-icon { color: #991B1B; } }
+
+      .stat-body {
         display: flex;
         flex-direction: column;
-        gap: 3px;
+        gap: 2px;
+        min-width: 0;
 
-        .card-value {
-          font-size: 22px; font-weight: 700;
+        .stat-value {
+          font-size: 24px; font-weight: 700;
           color: $accent-black;
           font-family: 'IBM Plex Mono', monospace;
-          line-height: 1;
+          line-height: 1.1;
           transition: transform 0.2s;
         }
-        .card-label {
-          font-size: 11px; font-weight: 600;
+        .stat-label {
+          font-size: 11.5px; font-weight: 600;
           text-transform: uppercase; letter-spacing: 0.5px;
           color: $text-secondary;
         }
       }
 
-      &:hover .card-value { transform: scale(1.05); }
-
-      .card-trend {
-        display: flex; align-items: center; gap: 4px;
-        padding: 5px 9px;
-        background: #f1f5f9;
-        border-radius: 8px;
-        font-size: 12px; font-weight: 600;
-        color: $text-secondary;
-        mat-icon { font-size: 15px; width: 15px; height: 15px; }
-
-        &.positive { background: #dcfce7; color: #166534; mat-icon { color: #16a34a; } }
-        &.action   { background: #fee2e2; color: #991b1b; mat-icon { color: $accent-red; } }
-      }
+      &:hover .stat-value { transform: scale(1.05); }
     }
   }
 
   // ── Toolbar ──────────────────────────────────────────────────────────────────
   .cases-toolbar {
+    background: $bg-secondary;
+    border-radius: $card-radius;
+    padding: 8px 10px;
+    box-shadow: $card-shadow;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 8px;
+    margin-bottom: 10px;
     gap: 12px;
     flex-wrap: wrap;
 
@@ -141,10 +153,11 @@ $shadow-md: 0 4px 6px rgba(0,0,0,.07);
     align-items: center;
     gap: 8px;
     background: $bg-secondary;
-    border: 2px solid $accent-black;
+    border: 1px solid $line-gray;
     border-radius: 8px;
     padding: 0 12px;
     height: 40px;
+    box-shadow: $card-shadow;
     transition: box-shadow 0.15s;
 
     &:focus-within { box-shadow: 0 0 0 3px rgba(220,38,38,0.15); border-color: $accent-red; }
@@ -163,14 +176,17 @@ $shadow-md: 0 4px 6px rgba(0,0,0,.07);
     display: flex; align-items: center; gap: 6px;
     padding: 0 14px; height: 40px;
     background: $bg-secondary;
-    border: 2px solid $accent-black;
+    border: 1px solid $line-gray;
     border-radius: 8px;
     font-size: 13px; font-weight: 600;
     color: $text-primary; cursor: pointer;
     transition: all 0.15s;
     font-family: 'DM Sans', sans-serif;
+    box-shadow: $card-shadow;
+    position: relative;
+    overflow: hidden;
     mat-icon { font-size: 16px; width: 16px; height: 16px; }
-    &:hover { background: $accent-black; color: $accent-white; }
+    &:hover { background: #FEF2F2; border-color: #FECACA; color: $accent-red; }
   }
 
   .bulk-confirm-inline {
@@ -186,7 +202,7 @@ $shadow-md: 0 4px 6px rgba(0,0,0,.07);
   .clear-filters-btn {
     display: flex; align-items: center; gap: 4px;
     padding: 0 12px; height: 40px;
-    background: #fee2e2; border: 2px solid $accent-red;
+    background: #FEF2F2; border: 1px solid #FECACA;
     border-radius: 8px;
     font-size: 12px; font-weight: 600;
     color: $accent-red; cursor: pointer;
@@ -203,20 +219,31 @@ $shadow-md: 0 4px 6px rgba(0,0,0,.07);
   // ── Table ─────────────────────────────────────────────────────────────────────
   .cases-list {
     background: $bg-secondary;
-    border-radius: 12px;
-    border: 2px solid $accent-black;
+    border-radius: $card-radius;
+    border: 1px solid $line-gray;
     overflow: hidden;
-    box-shadow: $shadow-sm;
+    box-shadow: $card-shadow;
     margin-bottom: 0;
   }
 
-  .table-container { overflow-x: auto; }
+  .table-container {
+    overflow-x: auto;
+  }
 
   .cases-table {
     width: 100%;
     border-collapse: collapse;
     font-size: 13px;
     font-family: 'DM Sans', sans-serif;
+  }
+
+  // Sticky on <thead> (not per-cell) keeps the header's gradient painting as one
+  // continuous native <tr> background band — real tables don't have the CDK
+  // per-cell flex-seam issue that Angular Material's MatTable does.
+  thead {
+    position: sticky;
+    top: 0;
+    z-index: 5;
   }
 
   .table-header-row {
@@ -263,7 +290,13 @@ $shadow-md: 0 4px 6px rgba(0,0,0,.07);
     }
   }
 
-  .checkbox-cell { width: 44px; }
+  .checkbox-cell {
+    width: 44px;
+    .check-wrap {
+      display: flex; align-items: center; justify-content: center; cursor: pointer;
+      input[type="checkbox"] { accent-color: $accent-red; transform: scale(.82); cursor: pointer; }
+    }
+  }
 
   // WO badge — same as cases
   .wo-badge {
@@ -388,19 +421,23 @@ $shadow-md: 0 4px 6px rgba(0,0,0,.07);
     p  { font-size: 14px; margin: 0; }
   }
 
-  // ── Load More bar — copy-paste from cases ──────────────────────────────────
+  // ── Load More bar ────────────────────────────────────────────────────────
   .load-more-bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
     padding: 12px 16px;
     background: $bg-secondary;
-    border: 2px solid $accent-black;
+    border: 1px solid $line-gray;
     border-top: none;
-    border-radius: 0 0 12px 12px;
+    border-radius: 0 0 $card-radius $card-radius;
     margin-bottom: 16px;
     flex-wrap: wrap;
     gap: 8px;
+    position: sticky;
+    bottom: 0;
+    z-index: 20;
+    box-shadow: 0 -2px 6px rgba(0,0,0,.03);
   }
 
   .results-info { display: flex; align-items: center; }
@@ -409,17 +446,20 @@ $shadow-md: 0 4px 6px rgba(0,0,0,.07);
   .load-more-btn {
     display: flex; align-items: center; gap: 8px;
     padding: 8px 16px;
-    background: $bg-secondary;
-    border: 2px solid $accent-black;
+    background: $grad-tab;
+    border: none;
     border-radius: 8px;
     font-size: 13px; font-weight: 600;
-    color: $text-primary; cursor: pointer;
+    color: $accent-white; cursor: pointer;
     transition: all 0.2s; font-family: 'DM Sans', sans-serif;
-    &:hover { background: $accent-black; color: $accent-white; .remaining-badge { background: rgba(255,255,255,0.2); } }
+    position: relative;
+    overflow: hidden;
+    &:hover:not(:disabled) { filter: brightness(1.08); }
+    &:disabled { opacity: .6; cursor: not-allowed; }
 
     .remaining-badge {
-      background: #f3f4f6; border-radius: 10px;
-      padding: 1px 8px; font-size: 11px; color: $text-muted;
+      background: rgba(255,255,255,0.2); border-radius: 10px;
+      padding: 1px 8px; font-size: 11px; color: #fff;
       transition: all 0.2s;
     }
   }
@@ -439,12 +479,14 @@ $shadow-md: 0 4px 6px rgba(0,0,0,.07);
 
   .page-size-btn {
     width: 34px; height: 28px;
-    border: 2px solid $accent-black; border-radius: 6px;
+    border: 1px solid $line-gray; border-radius: 6px;
     font-size: 12px; font-weight: 600; color: $text-primary;
     background: $bg-secondary; cursor: pointer;
     transition: all 0.15s; font-family: 'DM Sans', sans-serif;
-    &.active { background: $accent-black; color: $accent-white; }
-    &:hover:not(.active) { background: #f3f4f6; }
+    position: relative;
+    overflow: hidden;
+    &.active { background: $grad-tab; color: $accent-white; border-color: transparent; }
+    &:hover:not(.active) { background: #FEF2F2; border-color: #FECACA; }
   }
 }
 
@@ -546,14 +588,12 @@ $shadow-md: 0 4px 6px rgba(0,0,0,.07);
   background: #7c3aed; color: white;
   &:hover { background: #6d28d9; }
 }
-// ── Fixed viewport layout: header/toolbar stay put, the list itself scrolls,
-//    pagination/load-more bar stays pinned to the bottom of the screen ──────
+// ── Layout: header/toolbar stay put in normal flow; the load-more bar is
+//    pinned via position:sticky against the real page scroll container
+//    (layout.component's .main-content) — no overflow:hidden wrapper in
+//    between, since that would hijack sticky's containing-block calculation.
 .cases-dashboard-container {
-  height: 100%;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
+  min-height: 100%;
 
   .analytics-section,
   .cases-toolbar,
@@ -563,8 +603,6 @@ $shadow-md: 0 4px 6px rgba(0,0,0,.07);
 }
 
 .cases-list {
-  flex: 1;
-  min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;

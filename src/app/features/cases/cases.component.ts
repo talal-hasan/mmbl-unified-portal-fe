@@ -12,6 +12,7 @@ import { MatChipsModule } from '@angular/material/chips';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatSelectModule } from '@angular/material/select';
+import { MatRippleModule } from '@angular/material/core';
 import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatNativeDateModule } from '@angular/material/core';
 import { SelectionModel } from '@angular/cdk/collections';
@@ -46,6 +47,7 @@ export interface CaseStats {
     MatMenuModule,
     MatTooltipModule,
     MatSelectModule,
+    MatRippleModule,
     MatDatepickerModule,
     MatNativeDateModule,
     FormsModule,
@@ -62,6 +64,7 @@ export class CasesComponent implements OnInit, AfterViewInit, OnDestroy {
     'select',
     'wo',
     'title',
+    'caseStatus',
     'assignedTo',
     'startDate',
     'dueDate',
@@ -132,6 +135,9 @@ export class CasesComponent implements OnInit, AfterViewInit, OnDestroy {
       switch (property) {
         case 'assignedTo':
           return item.assignedTo.name;
+        case 'startDate':
+          // startDate is display-formatted ("25 Jul 26"); sort chronologically via the raw ISO value
+          return item.startDateRaw ? new Date(item.startDateRaw).getTime() : 0;
         default:
           return (item as any)[property];
       }
@@ -307,6 +313,18 @@ export class CasesComponent implements OnInit, AfterViewInit, OnDestroy {
     this.locationFilter = '';
     this.priorityFilter = '';
     this.applyFilters();
+    if (this.statusFilterSelection !== 'all') this.filterByStatus('all');
+  }
+
+  // ── Status filter — server-side, since the API now filters by status
+  // itself (comma-separated: "confirmed", "closed", or "confirmed,closed") ──
+  statusFilterSelection: 'all' | 'confirmed' | 'closed' = 'all';
+
+  filterByStatus(selection: 'all' | 'confirmed' | 'closed'): void {
+    this.statusFilterSelection = selection;
+    const statuses: ('confirmed' | 'closed')[] =
+      selection === 'all' ? ['confirmed', 'closed'] : [selection];
+    this.casesService.loadConfirmedCases(true, statuses);
   }
 
   // Date range filter
@@ -390,8 +408,33 @@ export class CasesComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   // ERPNext-style pagination helpers
+  /**
+   * mat-table is bound to this pre-sliced array (not the raw MatTableDataSource),
+   * so Angular's built-in sort pipeline never runs on it — MatTableDataSource.filteredData
+   * reflects filtering only, not sorting (sorting happens downstream in .connect(),
+   * which nothing here subscribes to). Sort has to be applied by hand.
+   */
+  private get sortedFilteredData(): WorkOrder[] {
+    const data = this.dataSource.filteredData;
+    const sort = this.sort;
+    if (!sort?.active || !sort.direction) return data;
+
+    const accessor = this.dataSource.sortingDataAccessor;
+    const dir = sort.direction === 'asc' ? 1 : -1;
+    return [...data].sort((a, b) => {
+      const valueA = accessor(a, sort.active);
+      const valueB = accessor(b, sort.active);
+      if (valueA == null && valueB == null) return 0;
+      if (valueA == null) return -1 * dir;
+      if (valueB == null) return 1 * dir;
+      if (valueA < valueB) return -1 * dir;
+      if (valueA > valueB) return 1 * dir;
+      return 0;
+    });
+  }
+
   get visibleData(): WorkOrder[] {
-    return this.dataSource.filteredData.slice(0, this.visibleCount);
+    return this.sortedFilteredData.slice(0, this.visibleCount);
   }
 
   get hasMore(): boolean {

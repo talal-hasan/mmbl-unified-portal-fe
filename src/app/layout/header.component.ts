@@ -1,6 +1,6 @@
 import {
   Component, inject, output, signal, computed,
-  ViewChild, ElementRef, AfterViewInit, OnDestroy
+  ViewChild, ElementRef, AfterViewInit, OnDestroy, HostListener
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterModule, NavigationEnd } from '@angular/router';
@@ -8,12 +8,14 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule, MatMenuTrigger } from '@angular/material/menu';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDividerModule } from '@angular/material/divider';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { filter } from 'rxjs/operators';
 import { Subscription } from 'rxjs';
 import { ThemeService } from '../core/services/theme.service';
 import { AuthService } from '../core/services/auth.service';
 import { CasesService } from '../features/cases/cases.service';
 import { DraftQueueService } from '../features/draft-queue/draft-queue.service';
+import { GlobalSearchService } from '../core/services/global-search.service';
 
 interface NavItem { label: string; path: string; queryParams?: Record<string, string>; badge?: number; }
 interface Notification {
@@ -24,7 +26,7 @@ interface Notification {
 @Component({
   selector: 'app-header',
   standalone: true,
-  imports: [CommonModule, RouterModule, MatIconModule, MatMenuModule, MatButtonModule, MatDividerModule],
+  imports: [CommonModule, RouterModule, MatIconModule, MatMenuModule, MatButtonModule, MatDividerModule, MatTooltipModule],
   templateUrl: './header.component.html',
   styleUrl: './header.component.scss',
 })
@@ -35,7 +37,23 @@ export class HeaderComponent implements AfterViewInit, OnDestroy {
   authService  = inject(AuthService);
   casesService = inject(CasesService);
   draftQueueService = inject(DraftQueueService);
+  globalSearchService = inject(GlobalSearchService);
   router       = inject(Router);
+
+  isFullscreen = signal(!!document.fullscreenElement);
+
+  toggleFullscreen(): void {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  }
+
+  @HostListener('document:fullscreenchange')
+  onFullscreenChange(): void {
+    this.isFullscreen.set(!!document.fullscreenElement);
+  }
 
   constructor() {
     // Header is mounted app-wide, so kick these off here — the nav badges

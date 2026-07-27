@@ -1,0 +1,57 @@
+<div class="tp-wrap">
+  <div class="tp-chips">
+    @for (tag of selected(); track tag.id) {
+      <span class="tp-chip">
+        {{ tag.name }}
+        @if (!disabled()) {
+          <button type="button" (click)="removeTag(tag)"><mat-icon>close</mat-icon></button>
+        }
+      </span>
+    }
+
+    @if (!disabled()) {
+      <button type="button" class="tp-add-btn" (click)="toggleOpen()">
+        <mat-icon>{{ open() ? 'close' : 'add' }}</mat-icon>
+        {{ selected().length ? 'Add' : 'Add tag' }}
+      </button>
+    }
+  </div>
+
+  @if (open()) {
+    <div class="tp-overlay" (click)="close()"></div>
+    <div class="tp-dropdown">
+      <input
+        class="tp-search"
+        type="text"
+        placeholder="Search or create tag…"
+        [(ngModel)]="query"
+        (keydown.enter)="exactMatchExists() ? null : createAndAdd()"
+        autofocus />
+
+      @if (svc.tagsLoading()) {
+        <div class="tp-empty"><mat-icon class="spin">autorenew</mat-icon> Loading tags…</div>
+      }
+
+      @if (!svc.tagsLoading()) {
+        <div class="tp-list">
+          @for (tag of filteredAvailable(); track tag.id) {
+            <button type="button" class="tp-option" (click)="addTag(tag)">
+              <mat-icon>label_outline</mat-icon> {{ tag.name }}
+            </button>
+          }
+
+          @if (!exactMatchExists() && query.trim()) {
+            <button type="button" class="tp-option tp-create" [disabled]="creating()" (click)="createAndAdd()">
+              <mat-icon>{{ creating() ? 'autorenew' : 'add' }}</mat-icon>
+              Create "{{ query.trim() }}"
+            </button>
+          }
+
+          @if (filteredAvailable().length === 0 && exactMatchExists() && !query.trim()) {
+            <div class="tp-empty">No tags yet — type to create one</div>
+          }
+        </div>
+      }
+    </div>
+  }
+</div>

@@ -59,8 +59,13 @@
     </button>
   </div>
 
-  <!-- RIGHT: Actions — notifications, theme, avatar only -->
+  <!-- RIGHT: Actions — search, notifications, fullscreen, avatar -->
   <div class="header-actions">
+
+    <!-- Global search -->
+    <button class="action-btn" (click)="globalSearchService.openPalette()" aria-label="Search (Ctrl+K)" matTooltip="Search (Ctrl+K)">
+      <mat-icon>search</mat-icon>
+    </button>
 
     <!-- Notifications -->
     <button
@@ -74,12 +79,12 @@
       }
     </button>
 
-    <!-- Theme toggle -->
-    <button class="action-btn" (click)="themeService.toggleTheme()" aria-label="Toggle theme">
-      @if (!themeService.isDarkMode()) {
-        <mat-icon>dark_mode</mat-icon>
+    <!-- Fullscreen toggle -->
+    <button class="action-btn" (click)="toggleFullscreen()" [attr.aria-label]="isFullscreen() ? 'Exit full screen' : 'Enter full screen'">
+      @if (!isFullscreen()) {
+        <mat-icon>fullscreen</mat-icon>
       } @else {
-        <mat-icon>light_mode</mat-icon>
+        <mat-icon>fullscreen_exit</mat-icon>
       }
     </button>
 
@@ -106,6 +111,9 @@
           </div>
         </div>
       }
+      <div class="notif-footer-hint">
+        <mat-icon>info</mat-icon> Sample notifications — a live notifications endpoint isn't available yet.
+      </div>
     </mat-menu>
 
     <mat-menu #userMenu="matMenu">

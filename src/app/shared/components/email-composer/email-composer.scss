@@ -1,0 +1,145 @@
+// Local tokens — mirrored from case-details.scss / draft-detail.scss so this
+// component looks native wherever it's embedded, without importing host styles.
+$red: #dc2626; $text: #111827; $text-2: #4b5563; $muted: #9ca3af;
+$line: #e5e7eb; $line-gray: #eaeaea; $bg: #f9fafb;
+$grad-tab: linear-gradient(120deg, #E11D48 0%, #BE123C 55%, #9F1239 100%);
+
+// App shell's sticky header is 64px tall (src/app/layout/header.component.scss) —
+// the panel docks below it instead of covering it, so header controls
+// (notifications, profile, etc.) stay reachable while composing.
+$app-header-h: 64px;
+
+.ec-overlay {
+  position: fixed; top: $app-header-h; left: 0; right: 0; bottom: 0;
+  background: rgba(0, 0, 0, .45); z-index: 998;
+}
+
+.ec-panel {
+  position: fixed; top: $app-header-h; right: 0; height: calc(100vh - #{$app-header-h}); width: 520px; max-width: 92vw;
+  background: #fff; z-index: 999; display: flex; flex-direction: column;
+  box-shadow: -8px 0 30px rgba(0, 0, 0, .18);
+  animation: ec-slide-in .22s ease;
+}
+@keyframes ec-slide-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
+
+.ec-header {
+  display: flex; align-items: flex-start; gap: 12px; padding: 16px 18px;
+  border-bottom: 1px solid $line; flex-shrink: 0;
+}
+.ec-header-icon {
+  width: 34px; height: 34px; border-radius: 9px; background: $grad-tab; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  mat-icon { color: #fff; font-size: 18px; width: 18px; height: 18px; }
+}
+.ec-header-text {
+  flex: 1; min-width: 0;
+  h3 { margin: 0; font-size: 14.5px; font-weight: 700; color: $text; }
+  p { margin: 2px 0 0; font-size: 12px; color: $muted; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+.ec-template-btn {
+  font-size: 12.5px; color: $text-2; flex-shrink: 0;
+  mat-icon { font-size: 16px; width: 16px; height: 16px; margin-right: 2px; }
+}
+.ec-close-btn { flex-shrink: 0; margin-top: -4px; }
+
+.ec-content {
+  flex: 1; overflow-y: auto; padding: 16px 18px; display: flex; flex-direction: column; gap: 14px;
+}
+
+.ec-field {
+  display: flex; flex-direction: column; gap: 4px;
+  label { font-size: 11.5px; font-weight: 600; color: $text-2; text-transform: uppercase; letter-spacing: .03em; }
+}
+
+.ec-subject-input {
+  border: 1px solid $line-gray; border-radius: 8px; padding: 9px 11px; font-size: 13.5px; color: $text;
+  font-family: inherit;
+  &:focus { outline: none; border-color: $red; }
+}
+
+.ec-chip-input {
+  display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+  border: 1px solid $line-gray; border-radius: 8px; padding: 6px 8px; min-height: 40px;
+  &:focus-within { border-color: $red; }
+  input {
+    flex: 1; min-width: 140px; border: none; outline: none; font-size: 13.5px; padding: 4px 2px; font-family: inherit;
+  }
+}
+.ec-chip {
+  display: inline-flex; align-items: center; gap: 4px; background: #f3f4f6; color: $text;
+  border-radius: 999px; padding: 3px 4px 3px 10px; font-size: 12.5px;
+  button { border: none; background: none; padding: 0; cursor: pointer; display: flex; color: $muted; }
+  mat-icon { font-size: 15px; width: 15px; height: 15px; }
+  &:hover mat-icon { color: $red; }
+}
+.ec-field-error { font-size: 11.5px; color: $red; }
+.ec-field-hint { font-size: 11px; color: $muted; }
+
+.ec-body-field textarea {
+  border: 1px solid $line-gray; border-radius: 8px; padding: 10px 11px; font-size: 13.5px; color: $text;
+  font-family: inherit; resize: vertical; min-height: 160px; line-height: 1.5;
+  &:focus { outline: none; border-color: $red; }
+}
+
+.ec-quoted {
+  border-top: 1px solid $line-gray; padding-top: 10px;
+}
+.ec-quoted-toggle {
+  display: flex; align-items: center; gap: 4px; border: none; background: none; cursor: pointer;
+  color: $text-2; font-size: 12.5px; padding: 4px 0;
+  mat-icon { font-size: 16px; width: 16px; height: 16px; }
+}
+.ec-quoted-body { margin-top: 6px; }
+.ec-quoted-header, .ec-quoted-text {
+  white-space: pre-wrap; word-break: break-word; font-family: inherit; margin: 0 0 6px;
+  font-size: 12.5px; color: $muted; background: $bg; border-radius: 8px; padding: 10px 12px;
+}
+.ec-quoted-header { color: $text-2; font-weight: 500; }
+
+.ec-attachments-label {
+  display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: $text-2; margin-bottom: 6px;
+  mat-icon { font-size: 16px; width: 16px; height: 16px; }
+}
+.ec-attachment-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ec-att-chip {
+  display: inline-flex; align-items: center; gap: 5px; background: $bg; border: 1px solid $line-gray;
+  border-radius: 999px; padding: 4px 6px 4px 10px; font-size: 12px; color: $text;
+  mat-icon { font-size: 15px; width: 15px; height: 15px; color: $muted; }
+  button { border: none; background: none; padding: 0; cursor: pointer; display: flex; color: $muted; }
+  &.loading { color: $muted; }
+  &.error { color: $red; border-color: #fecaca; }
+  .spin { animation: ec-spin 1s linear infinite; }
+}
+@keyframes ec-spin { to { transform: rotate(360deg); } }
+
+.ec-attach-picker {
+  border: 1px solid $line-gray; border-radius: 8px; padding: 10px 12px; max-height: 180px; overflow-y: auto;
+}
+.ec-attach-picker-head { font-size: 12px; font-weight: 600; color: $text-2; margin-bottom: 6px; }
+.ec-attach-empty { font-size: 12.5px; color: $muted; margin: 0; }
+.ec-attach-row {
+  display: flex; align-items: center; gap: 8px; padding: 6px 2px; font-size: 12.5px; color: $text; cursor: pointer;
+  mat-icon { font-size: 16px; width: 16px; height: 16px; color: $muted; }
+  input[type="checkbox"] { accent-color: $red; }
+}
+
+.ec-send-error {
+  display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: $red;
+  background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 8px 10px;
+  mat-icon { font-size: 16px; width: 16px; height: 16px; }
+}
+
+.ec-footer {
+  display: flex; align-items: center; justify-content: space-between; padding: 12px 18px;
+  border-top: 1px solid $line; flex-shrink: 0;
+}
+.ec-attach-toggle {
+  color: $text-2; font-size: 12.5px;
+  mat-icon { font-size: 17px; width: 17px; height: 17px; margin-right: 2px; }
+}
+.ec-footer-actions { display: flex; gap: 8px; }
+.ec-send-btn {
+  background: $grad-tab !important; color: #fff !important;
+  mat-icon { font-size: 17px; width: 17px; height: 17px; margin-right: 2px; }
+  &[disabled] { opacity: .5; background: $muted !important; }
+}

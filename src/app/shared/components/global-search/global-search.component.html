@@ -1,0 +1,57 @@
+@if (open()) {
+  <div class="gs-overlay" (click)="close()"></div>
+  <div class="gs-panel" role="dialog" aria-label="Global search">
+    <div class="gs-input-row">
+      <mat-icon>search</mat-icon>
+      <input
+        #searchInput
+        type="text"
+        placeholder="Search cases, drafts, or type a section name…"
+        [(ngModel)]="query"
+        (ngModelChange)="onQueryChange()"
+        autofocus />
+      <kbd>Esc</kbd>
+    </div>
+
+    <div class="gs-body">
+      @if (matchingLinks().length > 0) {
+        <div class="gs-section-label">Go to</div>
+        <button class="gs-row" *ngFor="let link of matchingLinks()" (click)="goTo(link)">
+          <mat-icon>{{ link.icon }}</mat-icon>
+          <span class="gs-row-main">
+            <span class="gs-row-title">{{ link.label }}</span>
+            <span class="gs-row-hint">{{ link.hint }}</span>
+          </span>
+          <mat-icon class="gs-row-arrow">arrow_forward</mat-icon>
+        </button>
+      }
+
+      @if (query.trim().length > 0) {
+        <div class="gs-section-label">Cases</div>
+
+        @if (svc.loading()) {
+          <div class="gs-empty"><mat-icon class="spin">autorenew</mat-icon> Searching…</div>
+        }
+
+        @if (!svc.loading() && svc.error()) {
+          <div class="gs-empty gs-error"><mat-icon>error_outline</mat-icon> {{ svc.error() }}</div>
+        }
+
+        @if (!svc.loading() && !svc.error() && svc.results().length === 0) {
+          <div class="gs-empty"><mat-icon>search_off</mat-icon> No cases match "{{ query.trim() }}"</div>
+        }
+
+        @if (!svc.loading()) {
+          <button class="gs-row" *ngFor="let r of svc.results()" (click)="openResult(r.id, r.kind)">
+            <mat-icon>{{ r.kind === 'draft' ? 'drafts' : 'folder' }}</mat-icon>
+            <span class="gs-row-main">
+              <span class="gs-row-title">{{ r.subject || r.id }}</span>
+              <span class="gs-row-hint">{{ r.id }} · {{ r.senderName || 'Unknown sender' }}</span>
+            </span>
+            <span class="gs-kind-badge" [class]="'kind-' + r.kind">{{ r.kind === 'draft' ? 'Draft' : 'Confirmed' }}</span>
+          </button>
+        }
+      }
+    </div>
+  </div>
+}

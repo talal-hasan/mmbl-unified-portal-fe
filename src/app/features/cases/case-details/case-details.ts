@@ -28,9 +28,11 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { IdentifierParserService, ClassifiedType } from './identifier-parser.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { environment } from '../../../../environments/environment';
+import { EmailComposerComponent, ComposerSeed } from '../../../shared/components/email-composer/email-composer';
+import { TagPickerComponent } from '../../../shared/components/tag-picker.component/tag-picker.component';
 
 // ── Real-API types reused as-is from the draft-detail reference implementation ──
-import { Subject as LeaSubjectRow, TrayItem, LEA_ACTION_TYPES } from '../../draft-queue/draft-detail/draft-detail';
+import { Subject as LeaSubjectRow, TrayItem, LEA_ACTION_TYPES, PendingAttachment } from '../../draft-queue/draft-detail/draft-detail';
 import {
   DraftDetailService, AttachmentItem, LeaRequester,
   UpdateCustomerInfo, UpdateCasePayload, UpdateCaseAttachment, DraftDetailData, CaseCategory, CaseSubcategory, EmailAddressee, EmailThreadMessage,
@@ -141,43 +143,6 @@ interface TeamMember {
   color: string;
 }
 
-interface EmailData {
-  from: string;
-  to: string;
-  cc?: string;
-  subject: string;
-  message: string;
-  recipients: string;
-  direction: 'sent' | 'received';
-  urgent?: boolean;
-}
-
-interface EmailAttachment {
-  id: string;
-  name: string;
-  size: string;
-  file?: File;
-}
-
-interface EmailTemplate {
-  subject: string;
-  message: string;
-}
-
-// 4. UPDATE YOUR ActivityEntry INTERFACE to include email properties
-interface ActivityEntry {
-  id: string;
-  user: string;
-  action: string;
-  timestamp: string;
-  avatar: string;
-  initials: string;
-  color: string;
-  type?: 'email' | 'action';  // ADD THIS
-  emailData?: EmailData;       // ADD THIS
-  expanded?: boolean;          // ADD THIS
-}
-
 
 @Component({
   selector: 'app-case-details',
@@ -203,6 +168,8 @@ interface ActivityEntry {
     MatNativeDateModule,
     MatButtonToggleModule,
     MatProgressSpinnerModule,
+    EmailComposerComponent,
+    TagPickerComponent,
   ],
   templateUrl: './case-details.html',
   styleUrl: './case-details.scss',
@@ -226,6 +193,20 @@ export class CaseDetails implements OnInit {
   requester = signal<LeaRequester>({ name: '', designation: '', agency: '', referenceNo: '', referenceDate: '' });
   readonly actionTypeOptions = LEA_ACTION_TYPES;
   selectedActionTypes = signal<Set<string>>(new Set());
+  selectedTags = signal<{ id: number; name: string }[]>([]);
+
+  updateTags(tags: { id: number; name: string }[]): void {
+    if (this.isClosedCase()) return;
+    this.selectedTags.set(tags);
+    this.hasUnsavedChanges = true;
+  }
+
+  // Staged attachments for the real Evidence tab — files are held here client-side
+  // (no network call) and only actually uploaded on Save, bundled as base64 into
+  // the same update-case request. This matches draft-detail's confirmed pattern;
+  // this component used to call a separate, unconfirmed multipart upload endpoint
+  // immediately on file select, which didn't match the agreed process.
+  pendingAttachments = signal<PendingAttachment[]>([]);
   otherActionDescription = signal('');
   subjects = signal<LeaSubjectRow[]>([]);
   draggingOver: string | null = null;
@@ -243,6 +224,7 @@ export class CaseDetails implements OnInit {
   });
 
   onCategoryChange(value: string): void {
+    if (this.isClosedCase()) return;
     const id = value ? Number(value) : null;
     this.selectedCategoryId.set(id);
     this.selectedSubcategoryId.set(null);
@@ -252,6 +234,7 @@ export class CaseDetails implements OnInit {
   }
 
   onSubcategoryChange(value: string): void {
+    if (this.isClosedCase()) return;
     this.selectedSubcategoryId.set(value ? Number(value) : null);
     this.hasUnsavedChanges = true;
   }
@@ -277,7 +260,8 @@ export class CaseDetails implements OnInit {
       if (res.messages) {
         this.emailThread.set(res.messages);
         this.emailThreadLoadedFor = conversationId;
-        if (res.messages.length) this.expandedMessageIds.set(new Set([res.messages[res.messages.length - 1].id]));
+        // Expand only the most recent message by default (index 0 — newest-first order)
+        if (res.messages.length) this.expandedMessageIds.set(new Set([res.messages[0].id]));
       } else {
         this.emailThreadError.set(res.error);
       }
@@ -334,6 +318,58 @@ export class CaseDetails implements OnInit {
     return this.messageViewMode()[id] ?? 'message';
   }
 
+  // ── Email composer (New/Reply/Reply All/Forward) ────────────────────────────
+  /** id of the latest message in the thread — always index 0 now that the thread is newest-first */
+  latestMessageId = computed<string | null>(() => this.emailThread()[0]?.id ?? null);
+
+  private quotedHeaderFor(msg: EmailThreadMessage): string {
+    const from = msg.from?.emailAddress?.name || msg.from?.emailAddress?.address || 'Unknown';
+    return `From: ${from}\nSent: ${this.formatDate(msg.sentDateTime)}\nTo: ${this.recipientNames(msg.toRecipients)}\nSubject: ${msg.subject}`;
+  }
+
+  composerSeedNew(): ComposerSeed {
+    return { mode: 'new', to: [], subject: '', quotedText: '', quotedHeader: '' };
+  }
+
+  composerSeedReply(msg: EmailThreadMessage): ComposerSeed {
+    const from = msg.from?.emailAddress?.address;
+    return {
+      mode: 'reply',
+      to: from ? [from] : [],
+      subject: /^re:/i.test(msg.subject) ? msg.subject : `Re: ${msg.subject}`,
+      quotedText: this.stripHtmlToText(msg.body.content),
+      quotedHeader: this.quotedHeaderFor(msg),
+    };
+  }
+
+  composerSeedReplyAll(msg: EmailThreadMessage): ComposerSeed {
+    const from = msg.from?.emailAddress?.address;
+    const others = [...(msg.toRecipients ?? []), ...(msg.ccRecipients ?? [])]
+      .map(r => r.emailAddress?.address)
+      .filter((a): a is string => !!a && a !== this.emailUserId());
+    const to = Array.from(new Set([...(from ? [from] : []), ...others]));
+    return {
+      mode: 'replyAll',
+      to,
+      subject: /^re:/i.test(msg.subject) ? msg.subject : `Re: ${msg.subject}`,
+      quotedText: this.stripHtmlToText(msg.body.content),
+      quotedHeader: this.quotedHeaderFor(msg),
+    };
+  }
+
+  composerSeedForward(msg: EmailThreadMessage): ComposerSeed {
+    return {
+      mode: 'forward',
+      to: [],
+      subject: /^fwd:/i.test(msg.subject) ? msg.subject : `Fwd: ${msg.subject}`,
+      quotedText: this.stripHtmlToText(msg.body.content),
+      quotedHeader: this.quotedHeaderFor(msg),
+    };
+  }
+
+  /** Closed cases are read-only — no field edits, no attachments, no actions */
+  readonly isClosedCase = computed(() => (this.confirmedDetail()?.caseStatus ?? '').toUpperCase() === 'CLOSED');
+
   readonly requesterReady = computed(() => this.requester().name.trim().length > 0);
   readonly subjectsReady = computed(() =>
     this.subjects().some(s => this.str(s.name).trim() || this.str(s.cnic).trim() || s.contacts.length > 0 || s.accounts.length > 0)
@@ -380,14 +416,6 @@ export class CaseDetails implements OnInit {
   selectedTabIndex = 0;
   showTodoForm = false;
   todoForm!: FormGroup;
-
-  //Email composer state
-  showEmailComposer = false;
-  emailForm!: FormGroup;
-  showCcBcc = false;
-  emailAttachments: EmailAttachment[] = [];
-
-
 
   // Files with enhanced structure including emails and extracted text
   files: FileAttachment[] = [
@@ -599,78 +627,7 @@ Serial: TRN-2025-001`
   // ── OCR request tracking ──────────────────────────────────────────────────
   ocrPendingIds: Set<string> = new Set();
 
-  // Team Members
-  teamMembers: TeamMember[] = [
-    { id: '1', name: 'John Smith', email: 'john.smith@company.com', initials: 'JS', color: '#3B82F6' },
-    { id: '2', name: 'Sarah Johnson', email: 'sarah.j@company.com', initials: 'SJ', color: '#10B981' },
-    { id: '3', name: 'Mike Wilson', email: 'mike.w@company.com', initials: 'MW', color: '#F59E0B' },
-    { id: '4', name: 'Emily Davis', email: 'emily.d@company.com', initials: 'ED', color: '#EF4444' },
-    { id: '5', name: 'Robert Brown', email: 'robert.b@company.com', initials: 'RB', color: '#8B5CF6' }
-  ];
-
   assignedMember: TeamMember | null = null;
-
-  // Email Templates
-  private emailTemplates: { [key: string]: EmailTemplate } = {
-    request_info: {
-      subject: `Information Required - Case Number`,
-      message: `Hello,
-
-  I need additional information regarding Case Number - title.
-
-  Could you please provide the following:
-  -
-  -
-  -
-
-  This will help us move forward with the case resolution.
-
-  Thank you,
-  [Your Name]`
-    },
-    update: {
-      subject: `Status Update - Title/number`,
-      message: `Hello,
-
-  This is an update on Case Number - Title.
-
-  Current Status: [Status]
-  Progress: [Details]
-  Next Steps: [Next Steps]
-
-  Please let me know if you have any questions.
-
-  Best regards,
-  [Your Name]`
-    },
-    approval: {
-      subject: `Approval Required - Case number`,
-      message: `Hello,
-
-  I need your approval for Case 123 - case title.
-
-  Details:
-  [Provide details here]
-
-  Please review and approve at your earliest convenience.
-
-  Thank you,
-  [Your Name]`
-    },
-    follow_up: {
-      subject: `Follow Up - Case umber`,
-      message: `Hello,
-
-  Following up on Case 123 - title goes here.
-
-  I wanted to check in on the status and see if there's anything you need from our side.
-
-  Looking forward to your response.
-
-  Best regards,
-  [Your Name]`
-    }
-  };
 
   constructor(
     private snackBar: MatSnackBar,
@@ -696,294 +653,13 @@ Serial: TRN-2025-001`
       dueDate: [null],
       tags: [[]]
     });
-
-    // Initialize EMAIL form (NEW)
-    this.emailForm = this.fb.group({
-      recipientType: ['team', Validators.required],
-      teamRecipient: [[]],
-      customerEmail: ['customer@example.com'],
-      customEmail: ['', [Validators.email]],
-      cc: [''],
-      subject: ['', Validators.required],
-      message: ['', Validators.required],
-      urgent: [false]
-    });
-
-    // Listen to recipient type changes
-    this.emailForm.get('recipientType')?.valueChanges.subscribe((type) => {
-      this.updateEmailValidators(type);
-    });
   }
 
-  /**
- * Update email form validators based on recipient type
- */
-  private updateEmailValidators(type: string): void {
-    const teamRecipient = this.emailForm.get('teamRecipient');
-    const customerEmail = this.emailForm.get('customerEmail');
-    const customEmail = this.emailForm.get('customEmail');
-
-    // Clear all validators
-    teamRecipient?.clearValidators();
-    customerEmail?.clearValidators();
-    customEmail?.clearValidators();
-
-    // Set required validator based on type
-    if (type === 'team') {
-      teamRecipient?.setValidators([Validators.required]);
-    } else if (type === 'customer') {
-      customerEmail?.setValidators([Validators.required, Validators.email]);
-    } else if (type === 'custom') {
-      customEmail?.setValidators([Validators.required, Validators.email]);
-    }
-
-    // Update validity
-    teamRecipient?.updateValueAndValidity();
-    customerEmail?.updateValueAndValidity();
-    customEmail?.updateValueAndValidity();
-  }
-
-
-
-  /**
-   * Open email composer
-   */
-  openEmailComposer(): void {
-    this.showEmailComposer = true;
-
-    // Pre-fill customer email if available
-    const customerEmail = this.confirmedDetail()?.emailData?.sender;
-    if (customerEmail) {
-      this.emailForm.patchValue({
-        customerEmail: customerEmail
-      });
-    }
-
-    // Pre-fill subject with case reference
-    this.emailForm.patchValue({
-      subject: `Regarding Case ${this.caseNo} - ${this.caseTitle}`
-    });
-  }
-
-  /**
-   * Close email composer
-   */
-  closeEmailComposer(): void {
-    this.showEmailComposer = false;
-    this.emailForm.reset({
-      recipientType: 'team',
-      urgent: false
-    });
-    this.showCcBcc = false;
-    this.emailAttachments = [];
-  }
-
-  /**
-   * Use email template
-   */
-  useEmailTemplate(templateKey: string): void {
-    const template = this.emailTemplates[templateKey];
-    if (template) {
-      this.emailForm.patchValue({
-        subject: template.subject,
-        message: template.message
-      });
-      this.snackBar.open('Template applied', 'Close', { duration: 2000 });
-    }
-  }
-
-  /**
-   * Attach case files to email
-   */
-  attachCaseFiles(): void {
-    // In a real implementation, this would open a file picker dialog
-    // showing files from the case. For now, we'll just show a message.
-    this.snackBar.open('Select files from the Files tab', 'Close', { duration: 3000 });
-  }
-
-  /**
-   * Remove email attachment
-   */
-  removeEmailAttachment(attachment: EmailAttachment): void {
-    const index = this.emailAttachments.indexOf(attachment);
-    if (index >= 0) {
-      this.emailAttachments.splice(index, 1);
-    }
-  }
-
-  /**
-   * Send email
-   */
-  sendEmail(): void {
-    if (this.emailForm.valid) {
-      const formValue = this.emailForm.value;
-      let recipients = '';
-      let recipientEmails = '';
-
-      // Determine recipients based on type
-      if (formValue.recipientType === 'team') {
-        const selectedMembers = formValue.teamRecipient as TeamMember[];
-        recipients = selectedMembers.map(m => m.name).join(', ');
-        recipientEmails = selectedMembers.map(m => m.email).join(', ');
-      } else if (formValue.recipientType === 'customer') {
-        recipients = 'Customer';
-        recipientEmails = formValue.customerEmail;
-      } else if (formValue.recipientType === 'custom') {
-        recipients = formValue.customEmail;
-        recipientEmails = formValue.customEmail;
-      }
-
-      // Create email data
-      const emailData: EmailData = {
-        from: 'current.user@company.com', // Replace with actual user email
-        to: recipientEmails,
-        cc: formValue.cc || undefined,
-        subject: formValue.subject,
-        message: formValue.message,
-        recipients: recipients,
-        direction: 'sent',
-        urgent: formValue.urgent
-      };
-
-      // Add to activity log
-      const newActivity: ActivityEntry = {
-        id: Date.now().toString(),
-        user: 'Current User',
-        action: `sent email: "${formValue.subject}"`,
-        timestamp: new Date().toLocaleString('en-US', {
-          day: 'numeric',
-          month: 'short',
-          year: 'numeric',
-          hour: 'numeric',
-          minute: '2-digit',
-          hour12: true
-        }),
-        avatar: '',
-        initials: 'CU',
-        color: '#dc2626',
-        type: 'email',
-        emailData: emailData,
-        expanded: false
-      };
-
-      this.activities.unshift(newActivity);
-
-      // Show success message
-      this.snackBar.open(`Email sent to ${recipients}`, 'Close', {
-        duration: 3000,
-        panelClass: ['success-snackbar']
-      });
-
-      // Close composer
-      this.closeEmailComposer();
-
-      // Mark as having unsaved changes
-      this.hasUnsavedChanges = true;
-
-      // In a real implementation, you would call an API service here
-      console.log('Sending email:', {
-        ...emailData,
-        attachments: this.emailAttachments
-      });
-    }
-  }
-
-  /**
-   * Toggle email thread expansion in activity
-   */
-  toggleEmailThread(activity: ActivityEntry): void {
-    activity.expanded = !activity.expanded;
-  }
-
-  /**
-   * Reply to email from activity
-   */
-  replyToEmail(activity: ActivityEntry): void {
-    if (activity.emailData) {
-      // Open composer with reply pre-filled
-      this.openEmailComposer();
-
-      // Set recipient type to custom and pre-fill
-      this.emailForm.patchValue({
-        recipientType: 'custom',
-        customEmail: activity.emailData.from,
-        subject: `Re: ${activity.emailData.subject}`,
-        message: `\n\n--- Original Message ---\nFrom: ${activity.emailData.from}\nDate: ${activity.timestamp}\nSubject: ${activity.emailData.subject}\n\n${activity.emailData.message}`
-      });
-
-      this.snackBar.open('Reply started', 'Close', { duration: 2000 });
-    }
-  }
-
-  /**
-   * Forward email from activity
-   */
-  forwardEmail(activity: ActivityEntry): void {
-    if (activity.emailData) {
-      // Open composer with forward pre-filled
-      this.openEmailComposer();
-
-      this.emailForm.patchValue({
-        subject: `Fwd: ${activity.emailData.subject}`,
-        message: `\n\n--- Forwarded Message ---\nFrom: ${activity.emailData.from}\nTo: ${activity.emailData.to}\nDate: ${activity.timestamp}\nSubject: ${activity.emailData.subject}\n\n${activity.emailData.message}`
-      });
-
-      this.snackBar.open('Forward started', 'Close', { duration: 2000 });
-    }
-  }
-
-  // 8. ADD SAMPLE EMAIL ACTIVITIES TO YOUR activities ARRAY (in ngOnInit or wherever you initialize activities)
-
-  // Example of adding a received email to activities
   ngOnInit() {
     this.caseNo = this.route.snapshot.paramMap.get('caseNo') ?? '';
     this.loadConfirmedDetail();
     this.draftSvc.loadCategories().subscribe();
     this.draftSvc.loadAttachments(this.caseNo); // Evidence is the default tab — load its data upfront
-
-    // Existing initialization...
-
-    // Add sample email correspondence (optional - for demo)
-    const sampleReceivedEmail: ActivityEntry = {
-      id: 'email-1',
-      user: 'John Manager',
-      action: 'received email: "Urgent HVAC Maintenance Required"',
-      timestamp: '5 Feb, 2025 at 09:15 AM',
-      avatar: '',
-      initials: 'JM',
-      color: '#3b82f6',
-      type: 'email',
-      emailData: {
-        from: 'john.manager@company.com',
-        to: 'you@company.com',
-        subject: 'Urgent HVAC Maintenance Required - Suite B',
-        message: `Hi,
-
-  We need urgent HVAC maintenance in Suite B. The tenant reported that the AC unit is making unusual noises and not cooling properly.
-
-  Details:
-  - Location: Suite B, 2nd Floor
-  - Asset: TRANE HVAC Unit
-  - Issue: Loud noise, poor cooling
-  - Priority: High
-  - Required completion: February 10, 2025
-
-  Please inspect the condenser fan motor and drain pump. Check for any refrigerant leaks as well.
-
-  Contact: Sarah Johnson (Tenant)
-  Phone: (555) 123-4567
-
-  Thanks,
-  John Manager
-  Facilities Department`,
-        recipients: 'John Manager',
-        direction: 'received'
-      },
-      expanded: false
-    };
-
-    // Add to beginning of activities array
-    this.activities.unshift(sampleReceivedEmail);
   }
 
   // ngOnInit() {}
@@ -1228,6 +904,7 @@ Serial: TRN-2025-001`
 
   /** Override the old assignToTeamMember to open the proper dialog */
   openAssignDialog(): void {
+    if (this.isClosedCase()) return;
     this.assignDialogDept = '';
     // Pre-populate checklist: shared files pre-ticked, internal files unchecked
     this.assignDialogFileChecks = this.files
@@ -1436,6 +1113,8 @@ Serial: TRN-2025-001`
         if (d.caseData.subCategoryId != null) this.selectedSubcategoryId.set(d.caseData.subCategoryId);
       });
     }
+
+    this.selectedTags.set(d.tags ?? []);
   }
 
   private encodeActions(): string {
@@ -1457,28 +1136,33 @@ Serial: TRN-2025-001`
   }
 
   updateRequesterField(field: RequesterField, value: string): void {
+    if (this.isClosedCase()) return;
     this.requester.update(r => ({ ...r, [field]: value }));
     this.hasUnsavedChanges = true;
   }
 
   addSubject(): LeaSubjectRow {
     const s: LeaSubjectRow = { id: `subj-${Date.now()}-${Math.random()}`, name: '', cnic: '', contacts: [], accounts: [] };
+    if (this.isClosedCase()) return s;
     this.subjects.update(list => [s, ...list]);
     this.hasUnsavedChanges = true;
     return s;
   }
 
   removeSubject(id: string): void {
+    if (this.isClosedCase()) return;
     this.subjects.update(list => list.filter(s => s.id !== id));
     this.hasUnsavedChanges = true;
   }
 
   updateSubjectField(id: string, field: 'name' | 'cnic', value: string): void {
+    if (this.isClosedCase()) return;
     this.subjects.update(list => list.map(s => s.id === id ? { ...s, [field]: value } : s));
     this.hasUnsavedChanges = true;
   }
 
   addChip(id: string, field: 'contacts' | 'accounts', value: string): void {
+    if (this.isClosedCase()) return;
     const v = value.trim();
     if (!v) return;
     this.subjects.update(list => list.map(s => {
@@ -1490,6 +1174,7 @@ Serial: TRN-2025-001`
   }
 
   removeChip(id: string, field: 'contacts' | 'accounts', value: string): void {
+    if (this.isClosedCase()) return;
     this.subjects.update(list => list.map(s =>
       s.id === id ? { ...s, [field]: s[field].filter(v => v !== value) } : s
     ));
@@ -1565,6 +1250,7 @@ Serial: TRN-2025-001`
   onDropOnSubject(event: DragEvent, subjectId: string | 'new'): void {
     event.preventDefault();
     this.draggingOver = null;
+    if (this.isClosedCase()) return;
     const text = event.dataTransfer?.getData('text/plain')?.trim();
     if (!text) return;
 
@@ -1582,6 +1268,7 @@ Serial: TRN-2025-001`
   onDropOnRequester(event: DragEvent, field: RequesterField): void {
     event.preventDefault();
     this.draggingOver = null;
+    if (this.isClosedCase()) return;
     const text = event.dataTransfer?.getData('text/plain')?.trim();
     if (!text) return;
 
@@ -1600,6 +1287,7 @@ Serial: TRN-2025-001`
   }
 
   toggleActionType(value: string): void {
+    if (this.isClosedCase()) return;
     this.selectedActionTypes.update(set => {
       const next = new Set(set);
       next.has(value) ? next.delete(value) : next.add(value);
@@ -1609,6 +1297,7 @@ Serial: TRN-2025-001`
   }
 
   updateOtherActionDescription(value: string): void {
+    if (this.isClosedCase()) return;
     this.otherActionDescription.set(value);
     this.hasUnsavedChanges = true;
   }
@@ -1742,12 +1431,14 @@ Serial: TRN-2025-001`
   closeInsertMenu(): void { this.insertMenuFor = null; }
 
   insertTrayItemOntoSubject(subjectId: string | 'new', item: TrayItem): void {
+    if (this.isClosedCase()) return;
     this.classifyAndAssign([item.text], subjectId);
     this.trayItems.update(items => items.map(i => i.id === item.id ? { ...i, used: true } : i));
     this.snackBar.open('Value inserted', 'Close', { duration: 1800 });
   }
 
   insertCheckedTrayItemsOntoSubject(subjectId: string | 'new'): void {
+    if (this.isClosedCase()) return;
     const selectedItems = this.trayItems().filter(i => i.selected);
     if (!selectedItems.length) return;
     const values = selectedItems.map(i => i.text);
@@ -1759,6 +1450,7 @@ Serial: TRN-2025-001`
   }
 
   insertTrayItemOntoRequester(field: RequesterField, item: TrayItem): void {
+    if (this.isClosedCase()) return;
     this.requester.update(r => ({ ...r, [field]: item.text }));
     this.hasUnsavedChanges = true;
     this.trayItems.update(items => items.map(i => i.id === item.id ? { ...i, used: true } : i));
@@ -1836,15 +1528,26 @@ Serial: TRN-2025-001`
     return out;
   }
 
-  private buildUpdatePayload(): UpdateCasePayload {
+  private async buildUpdatePayload(): Promise<UpdateCasePayload> {
+    const attachments: UpdateCaseAttachment[] = [];
+    for (const p of this.pendingAttachments()) {
+      const bytes = await this.fileToBase64(p.file);
+      attachments.push({
+        fileName: p.name,
+        contentType: p.file.type || 'application/octet-stream',
+        sizeBytes: p.sizeBytes,
+        bytes,
+      });
+    }
+
     return {
       priority: this.confirmedDetail()?.priority ?? 'NORMAL',
-      tags: [],
+      tags: this.selectedTags(),
       caseData: {
         action: this.encodeActions(),
         requester: this.buildRequesterString(),
         customerInfoData: this.buildCustomerInfoData(),
-        attachments: [], // Confirmed cases upload separately via the Files tab, not bundled with Save
+        attachments, // staged files — sent as base64 bytes, uploaded in the same call as the rest of the form
         categoryId: this.selectedCategoryId() ?? undefined,
         subCategoryId: this.selectedSubcategoryId() ?? undefined,
       },
@@ -1921,6 +1624,7 @@ Serial: TRN-2025-001`
 
   // ── Route to Department (distinct from internal "Assign") ─────────────────
   openRouteDialog(): void {
+    if (this.isClosedCase()) return;
     this.routeDestinationDept = '';
     this.routeRemarks = '';
     this.showRouteDialog.set(true);
@@ -1974,6 +1678,7 @@ Serial: TRN-2025-001`
 
   // ── Close Case (mark Resolved & Closed) ────────────────────────────────────
   openCloseDialog(): void {
+    if (this.isClosedCase()) return;
     this.closeRemarks = '';
     this.showCloseDialog.set(true);
   }
@@ -2057,6 +1762,7 @@ Serial: TRN-2025-001`
   }
 
   triggerAttachmentUpload(): void {
+    if (this.isClosedCase()) return;
     const input = document.createElement('input');
     input.type = 'file';
     input.multiple = true;
@@ -2068,15 +1774,42 @@ Serial: TRN-2025-001`
     const input = event.target as HTMLInputElement;
     const files = Array.from(input.files ?? []);
     if (!files.length) return;
-    this.draftSvc.uploadAttachments(this.caseNo, files).subscribe(res => {
-      if (res) {
-        this.snackBar.open(`${files.length} file(s) uploaded`, 'Close', { duration: 2500, panelClass: ['snack-success'] });
-        this.draftSvc.loadAttachments(this.caseNo, true);
-      } else {
-        this.snackBar.open(this.draftSvc.uploadError() ?? 'Upload failed', 'Close', { duration: 4000, panelClass: ['snack-error'] });
-      }
-    });
+
+    const staged: PendingAttachment[] = files.map((file, i) => ({
+      id: `pending-${Date.now()}-${i}`,
+      file,
+      name: file.name,
+      sizeBytes: file.size,
+      status: 'pending',
+    }));
+
+    this.pendingAttachments.update(list => [...list, ...staged]);
+    this.hasUnsavedChanges = true;
+
+    this.snackBar.open(
+      `${staged.length} file(s) staged — will upload when you click Save`,
+      'Close', { duration: 3000 }
+    );
     input.value = '';
+  }
+
+  removePendingAttachment(id: string): void {
+    this.pendingAttachments.update(list => list.filter(p => p.id !== id));
+    this.hasUnsavedChanges = true;
+  }
+
+  /** Reads a File as base64 (without the data-URL prefix) for the update-case payload */
+  private fileToBase64(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = reader.result as string;
+        const base64 = result.includes(',') ? result.split(',')[1] : result;
+        resolve(base64);
+      };
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    });
   }
 
   // ── Legacy drag helpers — still used by the clipboard selection FAB ──
@@ -2128,37 +1861,55 @@ Serial: TRN-2025-001`
 
   // Save changes — real API: POST /case-management/cases/update/{caseNo}
   saveChanges() {
-    const payload = this.buildUpdatePayload();
+    if (this.isClosedCase()) return;
+    const hasPending = this.pendingAttachments().length > 0;
+    if (hasPending) {
+      this.pendingAttachments.update(list => list.map(p => ({ ...p, status: 'uploading' as const })));
+    }
 
-    this.draftSvc.updateCase(this.caseNo, payload).subscribe(res => {
-      if (res) {
-        this.hasUnsavedChanges = false;
+    this.buildUpdatePayload().then(payload => {
+      this.draftSvc.updateCase(this.caseNo, payload).subscribe(res => {
+        if (res) {
+          this.hasUnsavedChanges = false;
 
-        if (res.data?.caseData) {
-          const { types, other } = this.decodeActions(res.data.caseData.action ?? '');
-          this.selectedActionTypes.set(types);
-          this.otherActionDescription.set(other);
-          this.subjects.set(this.groupCustomerInfoIntoSubjects(res.data.caseData.customerInfoData ?? []));
+          if (res.data?.caseData) {
+            const { types, other } = this.decodeActions(res.data.caseData.action ?? '');
+            this.selectedActionTypes.set(types);
+            this.otherActionDescription.set(other);
+            this.subjects.set(this.groupCustomerInfoIntoSubjects(res.data.caseData.customerInfoData ?? []));
+          }
+
+          if (hasPending) {
+            this.pendingAttachments.set([]);
+            this.draftSvc.loadAttachments(this.caseNo, true); // refresh with the real, now-persisted attachments
+          }
+
+          const newActivity: ActivityEntry = {
+            id: Date.now().toString(),
+            user: this.currentUserName,
+            action: 'Saved changes to case',
+            timestamp: new Date().toLocaleString('en-US', {
+              day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true
+            }),
+            avatar: '', initials: 'CU', color: '#3B82F6'
+          };
+          this.activities.unshift(newActivity);
+
+          this.snackBar.open(
+            hasPending ? 'Changes and attachments saved' : 'Changes saved',
+            'Close', { duration: 2500, panelClass: ['snack-success'] }
+          );
+
+          this.movementLoaded.set(false); // force History to refetch — a save just added a new movement entry
+          if (this.selectedTabIndex === 2) this.loadMovementHistory(true);
+        } else {
+          if (hasPending) {
+            // Keep staged files so nothing is lost — mark them errored, retryable
+            this.pendingAttachments.update(list => list.map(p => ({ ...p, status: 'error' as const, errorMessage: this.draftSvc.saveError() ?? undefined })));
+          }
+          this.snackBar.open(this.draftSvc.saveError() ?? 'Save failed', 'Close', { duration: 4500, panelClass: ['snack-error'] });
         }
-
-        const newActivity: ActivityEntry = {
-          id: Date.now().toString(),
-          user: this.currentUserName,
-          action: 'Saved changes to case',
-          timestamp: new Date().toLocaleString('en-US', {
-            day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true
-          }),
-          avatar: '', initials: 'CU', color: '#3B82F6'
-        };
-        this.activities.unshift(newActivity);
-
-        this.snackBar.open('Changes saved', 'Close', { duration: 2500, panelClass: ['snack-success'] });
-
-        this.movementLoaded.set(false); // force History to refetch — a save just added a new movement entry
-        if (this.selectedTabIndex === 3) this.loadMovementHistory(true);
-      } else {
-        this.snackBar.open(this.draftSvc.saveError() ?? 'Save failed', 'Close', { duration: 4500, panelClass: ['snack-error'] });
-      }
+      });
     });
   }
 
@@ -2171,6 +1922,7 @@ Serial: TRN-2025-001`
  * Open TODO creation form
  */
   openTodoForm(): void {
+    if (this.isClosedCase()) return;
     this.showTodoForm = true;
     // Pre-fill with case info
     this.todoForm.patchValue({

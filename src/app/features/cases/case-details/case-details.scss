@@ -104,6 +104,23 @@ $status-colors: (
   mat-icon { font-size: 17px; width: 17px; height: 17px; }
   &:disabled { opacity: .5; cursor: default; transform: none !important; }
 }
+
+// ── Closed-case read-only lock ───────────────────────────────────────────────
+.field-locked {
+  position: relative;
+  pointer-events: none;
+  user-select: none;
+  opacity: .6;
+  filter: grayscale(.15);
+}
+
+.closed-case-banner {
+  display: flex; align-items: center; gap: 8px;
+  background: #F3F4F6; border: 1px solid #E5E7EB; border-radius: 10px;
+  padding: 10px 16px; margin: 0 0 14px; font-size: 12.5px; font-weight: 600; color: #4B5563;
+  mat-icon { font-size: 17px; width: 17px; height: 17px; color: #6B7280; }
+  strong { color: #111827; }
+}
 .cd-btn-email, .cd-btn-todo, .cd-btn-assign {
   background: #fff; border: 1px solid $line-gray; color: $text-2;
   mat-icon { color: $text-2; }
@@ -161,7 +178,7 @@ $status-colors: (
   mat-icon { font-size:14px; width:14px; height:14px; color:$muted; }
   .sep { color:#D1D5DB; }
 }
-.dd-header-badges { display:flex; flex-direction:column; gap:6px; align-items:flex-end; }
+.dd-stat-tags { flex: 1 1 200px; min-width: 180px; }
 
 .att-badge {
   display:inline-flex; align-items:center; gap:4px; font-size:12px; font-weight:700;
@@ -265,18 +282,13 @@ $status-colors: (
 
 // ═══ RIGHT: Material tabs fill ═══
 .cd-right {
-  ::ng-deep .mat-mdc-tab-group { height: 100%; display: flex; flex-direction: column; }
+  ::ng-deep .mat-mdc-tab-group { height: 100%; display: flex; flex-direction: column; --mdc-tab-indicator-active-indicator-color: #{$red}; }
   ::ng-deep .mat-mdc-tab-header { border-bottom: 1px solid $line; padding: 0 20px; flex-shrink: 0; position: sticky; top: 0; background: #fff; z-index: 2; }
   ::ng-deep .mat-mdc-tab-body-wrapper { flex: 1 1 auto; min-height: 0; }
   ::ng-deep .mat-mdc-tab .mdc-tab__text-label { font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 600; color: $muted; transition: color .15s; }
   ::ng-deep .mat-mdc-tab:hover:not(.mdc-tab--active) .mdc-tab__text-label { color: $text; }
-  ::ng-deep .mat-mdc-tab.mdc-tab--active .mdc-tab__text-label { color: $red; animation: tab-label-pulse 2.2s ease-in-out infinite; }
-  ::ng-deep .mdc-tab-indicator__content--underline { border-color: $red; }
-}
-
-@keyframes tab-label-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: .6; text-shadow: 0 0 8px rgba(225,29,72,.35); }
+  ::ng-deep .mat-mdc-tab.mdc-tab--active .mdc-tab__text-label { color: $red; }
+  ::ng-deep .mdc-tab-indicator__content--underline { border-color: $red !important; }
 }
 
 .tab-content { padding: 16px; max-height: 70vh; overflow-y: auto; }
@@ -1083,6 +1095,14 @@ mark.hl-matched { background: #d1fae5; color: inherit; border-radius: 2px; paddi
 .thread-userid-apply { background: $grad-tab; color: #fff; border: none; &:hover { filter: brightness(1.08); } }
 .thread-refresh-btn { width: 26px; padding: 0; justify-content: center; margin-left: auto;
   mat-icon.spin { animation: spin 1s linear infinite; } }
+.thread-new-msg-btn {
+  display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px;
+  border: none; background: $grad-tab; color: #fff; border-radius: 6px; font-size: 11px; font-weight: 600;
+  cursor: pointer;
+  mat-icon { font-size: 14px; width: 14px; height: 14px; }
+  &:hover:not(:disabled) { filter: brightness(1.08); }
+  &:disabled { opacity: .5; cursor: not-allowed; }
+}
 .thread-userid-input {
   flex: 1; height: 26px; border: 1px solid $line; border-radius: 6px; padding: 0 8px; font-size: 12px;
   font-family: 'DM Sans', sans-serif;
@@ -1115,6 +1135,18 @@ mark.hl-matched { background: #d1fae5; color: inherit; border-radius: 2px; paddi
 .thread-msg-chevron { flex-shrink: 0; color: $muted; }
 
 .thread-msg-body-wrap { padding: 0 12px 14px; border-top: 1px solid #F5F5F5; margin-top: 2px; padding-top: 12px; }
+
+.thread-msg-actions {
+  display: flex; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid #F5F5F5;
+}
+.tma-btn {
+  display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 12px;
+  border: 1px solid $line-gray; background: #fff; border-radius: 7px; font-size: 12px; font-weight: 600;
+  color: $text-2; cursor: pointer; transition: all .15s;
+  mat-icon { font-size: 15px; width: 15px; height: 15px; }
+  &:hover:not(:disabled) { background: #F3F4F6; border-color: $header-red; color: $header-red; }
+  &:disabled { opacity: .5; cursor: not-allowed; }
+}
 
 .thread-msg-subtabs {
   display:flex; gap:6px; margin-bottom:12px;

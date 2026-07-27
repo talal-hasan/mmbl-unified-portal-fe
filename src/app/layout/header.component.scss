@@ -259,8 +259,14 @@ $red:      #E11D48;
 ::ng-deep .notification-menu .mat-mdc-menu-content {
   padding: 0 !important;
   width: 340px !important;
-  max-height: 420px !important;
+  max-height: 440px !important;
   overflow-y: auto !important;
+}
+::ng-deep .notification-menu.mat-mdc-menu-panel {
+  border-radius: 12px !important;
+  border: 1px solid #EAEAEA !important;
+  box-shadow: 0 10px 30px rgba(0,0,0,.12) !important;
+  overflow: hidden;
 }
 
 .notif-header {
@@ -270,6 +276,13 @@ $red:      #E11D48;
   padding: 12px 16px;
   h3 { margin: 0; font-size: 14px; font-weight: 700; color: $gray-900; }
   .view-all-btn { font-size: 12px; color: $red; font-weight: 600; }
+}
+
+.notif-footer-hint {
+  display: flex; align-items: center; gap: 6px;
+  padding: 8px 16px; font-size: 10.5px; color: $gray-400;
+  border-top: 1px solid $gray-100; background: $gray-50;
+  mat-icon { font-size: 13px; width: 13px; height: 13px; }
 }
 
 .notif-item {

@@ -2,36 +2,106 @@
   <!-- Case Pipelines Container -->
   <div class="case-pipelines-container">
     <!-- Header -->
-    <div class="header">
-      <h1 class="title">Welcome, Talal!</h1>
-      
-      <!-- Main Tabs - UPDATED: Analytics, Cases (default), Breached, Todos -->
-      <div class="main-tabs">
-        <button 
-          *ngFor="let tab of tabs"
-          class="tab-button"
-          [class.active]="activeTab === tab"
-          (click)="onTabChange(tab)">
-          {{ tab }}
-        </button>
-      </div>
-  
-      <!-- Action Buttons -->
-      <div class="action-buttons">
-        <button class="icon-button" aria-label="Share">
-          <mat-icon>ios_share</mat-icon>
-        </button>
-        <button class="icon-button" aria-label="Calendar">
-          <mat-icon>calendar_today</mat-icon>
-        </button>
-        <button class="icon-button" aria-label="Fullscreen">
-          <mat-icon>open_in_full</mat-icon>
-        </button>
-      </div>
+    <div class="header header-minimal">
+      <h1 class="title">Command Center</h1>
     </div>
-  
+
     <!-- Analytics Tab -->
-    <div *ngIf="activeTab === 'Analytics'" class="analytics-dashboard">
+    <div class="analytics-dashboard">
+
+      <!-- ═══ 1. Personalized Welcome ═══ -->
+      <div class="cc-welcome">
+        <div class="cc-welcome-avatar">{{ userInitials }}</div>
+        <div class="cc-welcome-body">
+          <h2>{{ timeGreeting }}, {{ greetingName }} 👋</h2>
+          <p>
+            You have <strong>{{ casesService.totalRecords() }}</strong> active case{{ casesService.totalRecords() === 1 ? '' : 's' }}.
+            @if (highPriorityCount > 0) { <strong>{{ highPriorityCount }}</strong> require{{ highPriorityCount === 1 ? 's' : '' }} attention today. }
+            @if (pendingDrafts > 0) { <strong>{{ pendingDrafts }}</strong> draft{{ pendingDrafts === 1 ? '' : 's' }} pending. }
+            @if (caseStats.breached === 0) { No breached SLAs. } @else { <strong>{{ caseStats.breached }}</strong> breached SLA{{ caseStats.breached === 1 ? '' : 's' }}. }
+          </p>
+        </div>
+        <div class="cc-welcome-meta">
+          <span class="cc-welcome-role">{{ authService.userRole() }}</span>
+          <span class="cc-welcome-date">{{ todayLabel }}</span>
+        </div>
+      </div>
+
+      <!-- ═══ 2. Today's Focus (hero) ═══ -->
+      <div class="section-header">
+        <div class="section-accent"></div>
+        <div>
+          <h3>Today's Focus</h3>
+          <p>Tasks requiring your immediate attention</p>
+        </div>
+      </div>
+      <div class="focus-hero">
+        <div class="focus-item" *ngFor="let item of todaysFocusItems" [class]="'tone-' + item.tone">
+          <mat-icon>{{ item.icon }}</mat-icon>
+          <span>{{ item.label }}</span>
+        </div>
+      </div>
+
+      <!-- ═══ 4. Quick Actions ═══ -->
+      <div class="section-header">
+        <div class="section-accent"></div>
+        <div>
+          <h3>Quick Actions</h3>
+          <p>Jump straight to what you need</p>
+        </div>
+      </div>
+      <div class="quick-actions">
+        <button class="qa-btn" (click)="quickAction('new-case')">
+          <mat-icon>add_circle</mat-icon> New Case
+        </button>
+        <button class="qa-btn" (click)="quickAction('drafts')">
+          <mat-icon>drafts</mat-icon> View Drafts
+        </button>
+        <button class="qa-btn" (click)="quickAction('cases')">
+          <mat-icon>folder_open</mat-icon> All Cases
+        </button>
+        <button class="qa-btn" (click)="quickAction('breached')">
+          <mat-icon>gpp_maybe</mat-icon> Breached
+        </button>
+        <button class="qa-btn" (click)="quickAction('todos')">
+          <mat-icon>checklist</mat-icon> View TODOs
+        </button>
+        <button class="qa-btn" (click)="quickAction('reports')">
+          <mat-icon>bar_chart</mat-icon> Reports
+        </button>
+      </div>
+
+      <!-- ═══ 3. Operational KPIs ═══ -->
+      <div class="section-header">
+        <div class="section-accent"></div>
+        <div>
+          <h3>Operational KPIs</h3>
+          <p>Live counts across your case pipeline</p>
+        </div>
+      </div>
+      <div class="ov-kpi-grid" cdkDropList cdkDropListOrientation="horizontal" (cdkDropListDropped)="dropKpi($event)">
+        <div class="ov-kpi-item" *ngFor="let card of kpiCards" cdkDrag>
+          <div class="ov-kpi-drag-handle" cdkDragHandle matTooltip="Drag to reorder">
+            <mat-icon>drag_indicator</mat-icon>
+          </div>
+          <div class="ov-kpi-icon" [style.background]="card.iconBg">
+            <mat-icon [style.color]="card.iconColor">{{ card.icon }}</mat-icon>
+          </div>
+          <div class="ov-kpi-details">
+            <span class="ov-kpi-value">{{ card.value }}</span>
+            <span class="ov-kpi-label">{{ card.label }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══ 5. Visual Analytics ═══ -->
+      <div class="section-header">
+        <div class="section-accent"></div>
+        <div>
+          <h3>Visual Analytics</h3>
+          <p>Supporting detail behind the numbers above</p>
+        </div>
+      </div>
       <div class="analytics-grid">
         <!-- Case Progress Donut Chart -->
         <mat-card class="chart-card">
@@ -45,19 +115,19 @@
             </div>
             <div class="chart-stats">
               <div class="stat-item">
-                <span class="stat-dot" style="background: #3b82f6;"></span>
+                <span class="stat-dot" style="background: #F87171;"></span>
                 <span class="stat-label">Assigned: <strong>{{ caseStats.assigned }}</strong></span>
               </div>
               <div class="stat-item">
-                <span class="stat-dot" style="background: #f59e0b;"></span>
+                <span class="stat-dot" style="background: #EF4444;"></span>
                 <span class="stat-label">Working: <strong>{{ caseStats.working }}</strong></span>
               </div>
               <div class="stat-item">
-                <span class="stat-dot" style="background: #10b981;"></span>
+                <span class="stat-dot" style="background: #DC2626;"></span>
                 <span class="stat-label">Completed: <strong>{{ caseStats.completed }}</strong></span>
               </div>
               <div class="stat-item">
-                <span class="stat-dot" style="background: #dc2626;"></span>
+                <span class="stat-dot" style="background: #991B1B;"></span>
                 <span class="stat-label">Breached: <strong>{{ caseStats.breached }}</strong></span>
               </div>
             </div>
@@ -76,15 +146,15 @@
             </div>
             <div class="chart-stats">
               <div class="stat-item">
-                <span class="stat-dot" style="background: #f59e0b;"></span>
+                <span class="stat-dot" style="background: #F87171;"></span>
                 <span class="stat-label">Open: <strong>{{ todoStats.open }}</strong></span>
               </div>
               <div class="stat-item">
-                <span class="stat-dot" style="background: #3b82f6;"></span>
+                <span class="stat-dot" style="background: #DC2626;"></span>
                 <span class="stat-label">In Progress: <strong>{{ todoStats.inProgress }}</strong></span>
               </div>
               <div class="stat-item">
-                <span class="stat-dot" style="background: #10b981;"></span>
+                <span class="stat-dot" style="background: #991B1B;"></span>
                 <span class="stat-label">Completed: <strong>{{ todoStats.completed }}</strong></span>
               </div>
             </div>
@@ -142,76 +212,193 @@
             </div>
           </mat-card-content>
         </mat-card>
+      </div>
 
-        <!-- Key Metrics Summary -->
-        <mat-card class="metrics-summary wide">
+      <!-- ═══ 6. My Work Queue ═══ -->
+      <div class="section-header">
+        <div class="section-accent"></div>
+        <div>
+          <h3>My Work Queue</h3>
+          <p>Recently touched cases — pick up where you left off</p>
+        </div>
+      </div>
+      <div class="work-queue">
+        <div class="wq-row" *ngFor="let c of recentCases" (click)="openCase(c.wo)">
+          <span class="wq-id">{{ c.wo }}</span>
+          <span class="wq-title">{{ c.title }}</span>
+          <span class="wq-status" [class]="'status-' + c.status.toLowerCase()">{{ c.status }}</span>
+          <span class="wq-date">{{ c.startDate }}</span>
+          <mat-icon>chevron_right</mat-icon>
+        </div>
+        <div class="wq-empty" *ngIf="recentCases.length === 0">
+          <mat-icon>task_alt</mat-icon>
+          <p>You're all caught up. No cases to show right now.</p>
+        </div>
+      </div>
+
+      <!-- ═══ 9. Smart Insights ═══ -->
+      <div class="section-header">
+        <div class="section-accent"></div>
+        <div>
+          <h3>Smart Insights</h3>
+          <p>Patterns worth a second look</p>
+        </div>
+      </div>
+      <div class="insights-grid">
+        <div class="insight-card" *ngFor="let i of insights">
+          <mat-icon>{{ i.icon }}</mat-icon>
+          <p>{{ i.text }}</p>
+        </div>
+        <div class="insight-card insight-good" *ngIf="insights.length === 0">
+          <mat-icon>verified</mat-icon>
+          <p>No unusual patterns detected — operations are running smoothly.</p>
+        </div>
+      </div>
+
+      <!-- ═══ 7. Team Snapshot ═══ -->
+      <div class="section-header" *ngIf="isManager">
+        <div class="section-accent"></div>
+        <div>
+          <h3>Team Snapshot</h3>
+          <p>Roster and holiday calendar for your team</p>
+        </div>
+      </div>
+
+        <!-- Command Center — Team (managers only) + Holiday List, side by side -->
+        <mat-card class="command-center-card wide" [class.solo]="!isManager">
           <mat-card-header>
-            <mat-card-title>Key Performance Indicators</mat-card-title>
+            <mat-card-title>
+              <mat-icon>dashboard_customize</mat-icon> Command Center
+            </mat-card-title>
+            <mat-card-subtitle>Team roster and holiday calendar, in one place</mat-card-subtitle>
           </mat-card-header>
           <mat-card-content>
-            <div class="kpi-grid">
-              <div class="kpi-item">
-                <div class="kpi-icon" style="background: #eff6ff;">
-                  <mat-icon style="color: #3b82f6;">assignment</mat-icon>
+            <div class="command-center-grid">
+
+              <!-- Team panel — manager/admin only -->
+              <div class="cc-panel" *ngIf="isManager">
+                <div class="cc-panel-header">
+                  <h3><mat-icon>groups</mat-icon> Team</h3>
+                  <button class="cc-add-btn" (click)="showAddMemberForm = !showAddMemberForm">
+                    <mat-icon>{{ showAddMemberForm ? 'close' : 'person_add' }}</mat-icon>
+                  </button>
                 </div>
-                <div class="kpi-details">
-                  <span class="kpi-value">8</span>
-                  <span class="kpi-label">Total Cases</span>
+                <p class="cc-hint">
+                  <mat-icon>info</mat-icon> No Users API yet — stored locally until one ships.
+                </p>
+
+                <div class="cc-form" *ngIf="showAddMemberForm">
+                  <input class="tm-input" type="text" placeholder="Full name" [(ngModel)]="newMemberName" />
+                  <input class="tm-input" type="email" placeholder="Email" [(ngModel)]="newMemberEmail" />
+                  <input class="tm-input" type="text" placeholder="Title (optional)" [(ngModel)]="newMemberTitle" />
+                  <button class="tm-save-btn" [disabled]="!newMemberName.trim() || !newMemberEmail.trim()" (click)="addTeamMember()">
+                    <mat-icon>check</mat-icon> Save
+                  </button>
                 </div>
-                <div class="kpi-trend positive">
-                  <mat-icon>trending_up</mat-icon>
-                  <span>+12%</span>
+
+                <div class="cc-scroll">
+                  <div class="team-grid" *ngIf="teamService.members().length > 0; else noTeam">
+                    <div class="team-member-card" *ngFor="let m of teamService.members()">
+                      <div class="tm-avatar">{{ m.name.slice(0,2).toUpperCase() }}</div>
+                      <div class="tm-info">
+                        <span class="tm-name">{{ m.name }}</span>
+                        <span class="tm-title">{{ m.title }}</span>
+                        <span class="tm-email">{{ m.email }}</span>
+                      </div>
+                      <button class="tm-remove-btn" (click)="teamService.remove(m.id)" matTooltip="Remove">
+                        <mat-icon>close</mat-icon>
+                      </button>
+                    </div>
+                  </div>
+                  <ng-template #noTeam>
+                    <div class="team-empty">
+                      <mat-icon>groups</mat-icon>
+                      <p>No team members added yet.</p>
+                    </div>
+                  </ng-template>
                 </div>
               </div>
 
-              <div class="kpi-item">
-                <div class="kpi-icon" style="background: #fef3c7;">
-                  <mat-icon style="color: #f59e0b;">check_box</mat-icon>
+              <!-- Holiday List panel -->
+              <div class="cc-panel">
+                <div class="cc-panel-header">
+                  <h3><mat-icon>event_busy</mat-icon> Holiday List</h3>
                 </div>
-                <div class="kpi-details">
-                  <span class="kpi-value">8</span>
-                  <span class="kpi-label">Total TODOs</span>
+                <p class="cc-hint">
+                  <mat-icon>info</mat-icon> Excluded from TAT breach calculations. Stored locally until a backend endpoint exists.
+                </p>
+
+                <div class="cc-form">
+                  <input class="tm-input" type="date" [(ngModel)]="newHolidayDate" />
+                  <input class="tm-input" type="text" placeholder="Holiday name" [(ngModel)]="newHolidayName" />
+                  <button class="tm-save-btn" [disabled]="!newHolidayDate || !newHolidayName.trim()" (click)="addHoliday()">
+                    <mat-icon>add</mat-icon> Add
+                  </button>
                 </div>
-                <div class="kpi-trend positive">
-                  <mat-icon>trending_up</mat-icon>
-                  <span>+8%</span>
+
+                <div class="cc-scroll">
+                  <div class="holiday-list" *ngIf="holidayService.holidays().length > 0; else noHolidays">
+                    <div class="holiday-row" *ngFor="let h of holidayService.holidays()">
+                      <mat-icon>event_busy</mat-icon>
+                      <span class="holiday-date">{{ h.date }}</span>
+                      <span class="holiday-name">{{ h.name }}</span>
+                      <button class="tm-remove-btn" (click)="holidayService.remove(h.id)" matTooltip="Remove">
+                        <mat-icon>close</mat-icon>
+                      </button>
+                    </div>
+                  </div>
+                  <ng-template #noHolidays>
+                    <div class="team-empty">
+                      <mat-icon>event_available</mat-icon>
+                      <p>No holidays added yet.</p>
+                    </div>
+                  </ng-template>
                 </div>
               </div>
 
-              <div class="kpi-item">
-                <div class="kpi-icon" style="background: #dcfce7;">
-                  <mat-icon style="color: #10b981;">done_all</mat-icon>
+              <!-- Tags panel — real POST/GET /case-management/tags -->
+              <div class="cc-panel">
+                <div class="cc-panel-header">
+                  <h3><mat-icon>sell</mat-icon> Tags</h3>
                 </div>
-                <div class="kpi-details">
-                  <span class="kpi-value">87%</span>
-                  <span class="kpi-label">Completion Rate</span>
+                <p class="cc-hint">
+                  <mat-icon>info</mat-icon> Managed here via the real tags API — new tags show up immediately in every case's tag picker.
+                </p>
+
+                <div class="cc-form">
+                  <input class="tm-input" type="text" placeholder="New tag name" [(ngModel)]="newTagName"
+                         (keydown.enter)="createTagFromDashboard()" />
+                  <button class="tm-save-btn" [disabled]="!newTagName.trim() || creatingTag()" (click)="createTagFromDashboard()">
+                    <mat-icon>{{ creatingTag() ? 'autorenew' : 'add' }}</mat-icon> Add
+                  </button>
                 </div>
-                <div class="kpi-trend positive">
-                  <mat-icon>trending_up</mat-icon>
-                  <span>+5%</span>
+                <p class="cc-form-error" *ngIf="tagCreateError()">{{ tagCreateError() }}</p>
+
+                <div class="cc-scroll">
+                  <div class="tags-chip-list" *ngIf="!tagsService.tagsLoading() && tagsService.tags().length > 0; else noTagsOrLoading">
+                    <span class="tag-chip" *ngFor="let t of tagsService.tags()">
+                      <mat-icon>sell</mat-icon> {{ t.name }}
+                    </span>
+                  </div>
+                  <ng-template #noTagsOrLoading>
+                    <div class="team-empty" *ngIf="tagsService.tagsLoading()">
+                      <mat-icon class="spin">autorenew</mat-icon>
+                      <p>Loading tags…</p>
+                    </div>
+                    <div class="team-empty" *ngIf="!tagsService.tagsLoading() && tagsService.tags().length === 0">
+                      <mat-icon>sell</mat-icon>
+                      <p>No tags yet — add the first one above.</p>
+                    </div>
+                  </ng-template>
                 </div>
               </div>
 
-              <div class="kpi-item">
-                <div class="kpi-icon" style="background: #fee2e2;">
-                  <mat-icon style="color: #dc2626;">warning</mat-icon>
-                </div>
-                <div class="kpi-details">
-                  <span class="kpi-value">1</span>
-                  <span class="kpi-label">Breached Cases</span>
-                </div>
-                <div class="kpi-trend">
-                  <mat-icon>remove</mat-icon>
-                  <span>0%</span>
-                </div>
-              </div>
             </div>
           </mat-card-content>
         </mat-card>
-      </div>
     </div>
 
-    <!-- Cases Tab (Default) -->
+    <!-- Cases Tab -->
     <div *ngIf="activeTab === 'Cases'" class="">
       <div class="pipeline-section" style="width: 100%;">
         <div class="cards-container">

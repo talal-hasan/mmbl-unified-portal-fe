@@ -5,12 +5,13 @@ import { BreakpointObserver, Breakpoints } from '@angular/cdk/layout';
 import { HeaderComponent } from './header.component';
 import { SidebarComponent } from './sidebar.component';
 import { FooterComponent } from '../shared/components/footer/footer.component';
+import { GlobalSearchComponent } from '../shared/components/global-search/global-search.component';
 import { MatIcon } from '@angular/material/icon';
 
 @Component({
   selector: 'app-layout',
   standalone: true,
-  imports: [MatSidenavModule, RouterOutlet, HeaderComponent, SidebarComponent, FooterComponent, MatIcon],
+  imports: [MatSidenavModule, RouterOutlet, HeaderComponent, SidebarComponent, FooterComponent, MatIcon, GlobalSearchComponent],
   templateUrl: './layout.component.html',
   styleUrl: './layout.component.scss',
 })

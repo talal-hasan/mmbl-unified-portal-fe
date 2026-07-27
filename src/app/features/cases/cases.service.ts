@@ -16,6 +16,7 @@ export interface ConfirmedCaseApi {
   similarity: boolean;
   emailBody: string;
   attachments: boolean;
+  status?: string; // 'CONFIRMED' | 'CLOSED' — now returned per-row by the list endpoint
 }
 
 export interface ConfirmedListResponse {
@@ -77,21 +78,26 @@ export class CasesService {
 
   // ── Confirmed cases (real API) ───────────────────────────────────────────
   /**
-   * GET /case-management/cases?status=CONFIRMED — same endpoint/shape as the
-   * draft queue, filtered to confirmed cases. The list response only carries
-   * id/subject/senderName/senderEmail/receivedAt/similarity/emailBody/
-   * attachments — none of WorkOrder's priority/status/assignedTo/category
-   * fields exist at list level, so mapToWorkOrder() fills those with clearly
+   * GET /case-management/cases?status=confirmed,closed — same endpoint/shape as
+   * the draft queue. The `status` param now accepts a comma-separated list —
+   * "confirmed" alone, "closed" alone, or "confirmed,closed" together (default:
+   * both, since the list now shows confirmed and closed cases side by side).
+   * The list response only carries id/subject/senderName/senderEmail/receivedAt/
+   * similarity/emailBody/attachments/status — priority/assignedTo/category still
+   * don't exist at list level, so mapToWorkOrder() fills those with clearly
    * flagged placeholder defaults until the detail page (GET
    * /cases/confirmed/{caseNo}) is opened and/or backend extends this list.
    */
-  loadConfirmedCases(force = false) {
+  readonly statusFilter = signal<('confirmed' | 'closed')[]>(['confirmed', 'closed']);
+
+  loadConfirmedCases(force = false, statuses?: ('confirmed' | 'closed')[]) {
+    if (statuses) this.statusFilter.set(statuses.length ? statuses : ['confirmed', 'closed']);
     if (this.casesLoaded() && !force) return of(null);
     this.casesLoading.set(true);
     this.casesError.set(null);
     if (force) this.casesLoaded.set(false); // defensive: don't let a concurrent unforced call short-circuit on stale state
 
-    const params = new HttpParams().set('status', 'CONFIRMED');
+    const params = new HttpParams().set('status', this.statusFilter().join(','));
 
     const req$ = this.http
       .get<ConfirmedListResponse>(`${this.base}/case-management/cases`, { params })
@@ -125,10 +131,12 @@ export class CasesService {
       description: c.emailBody,
       assignedTo: { name: 'Unassigned', avatar: '', initials: 'UN', color: '#9ca3af' }, // PLACEHOLDER — not in list response
       startDate: this.formatListDate(c.receivedAt),
+      startDateRaw: c.receivedAt,
       dueDate: 'TBD',                 // PLACEHOLDER — not in list response
       category: 'General',            // PLACEHOLDER — not in list response
       priority: 'Medium',             // PLACEHOLDER — not in list response
       status: 'Assigned',             // PLACEHOLDER — not in list response
+      caseStatus: (c.status ?? 'CONFIRMED').toUpperCase() === 'CLOSED' ? 'Closed' : 'Confirmed',
       location: '—',
       asset: '—',
       source: 'Email',
@@ -172,6 +180,7 @@ export class CasesService {
       category:    'Email',
       priority:    'Medium',
       status:      'Assigned',
+      caseStatus:  'Confirmed',
       location:    '—',
       asset:       '—',
       source:      draft.source,

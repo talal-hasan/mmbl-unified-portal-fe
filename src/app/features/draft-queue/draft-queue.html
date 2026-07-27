@@ -2,35 +2,32 @@
 
   <!-- ── KPI Cards ── -->
   <div class="analytics-section">
-    <div class="analytics-card awaiting">
-      <div class="card-content">
-        <span class="card-value">{{ totalRecords() }}</span>
-        <span class="card-label">Total Drafts</span>
+    <div class="stat-card awaiting" matRipple [matRippleColor]="'rgba(248,113,113,.10)'">
+      <div class="stat-icon"><mat-icon>inbox</mat-icon></div>
+      <div class="stat-body">
+        <span class="stat-value">{{ totalRecords() }}</span>
+        <span class="stat-label">Total Drafts</span>
       </div>
-      <div class="card-trend neutral"><mat-icon>inbox</mat-icon><span>Draft</span></div>
     </div>
-    <div class="analytics-card high-conf">
-      <div class="card-content">
-        <span class="card-value">{{ stats().withSimilarity }}</span>
-        <span class="card-label">Likely Duplicates</span>
+    <div class="stat-card high-conf" matRipple [matRippleColor]="'rgba(239,68,68,.10)'">
+      <div class="stat-icon"><mat-icon>content_copy</mat-icon></div>
+      <div class="stat-body">
+        <span class="stat-value">{{ stats().withSimilarity }}</span>
+        <span class="stat-label">Likely Duplicates</span>
       </div>
-      <div class="card-trend danger"><mat-icon>content_copy</mat-icon><span>Similar</span></div>
     </div>
-    <div class="analytics-card suggestions">
-      <div class="card-content">
-        <span class="card-value">{{ stats().withAttachments }}</span>
-        <span class="card-label">With Attachments</span>
+    <div class="stat-card suggestions" matRipple [matRippleColor]="'rgba(220,38,38,.10)'">
+      <div class="stat-icon"><mat-icon>attach_file</mat-icon></div>
+      <div class="stat-body">
+        <span class="stat-value">{{ stats().withAttachments }}</span>
+        <span class="stat-label">With Attachments</span>
       </div>
-      <div class="card-trend info"><mat-icon>attach_file</mat-icon><span>Files</span></div>
     </div>
-    <div class="analytics-card selected-count">
-      <div class="card-content">
-        <span class="card-value">{{ selection.selected.length }}</span>
-        <span class="card-label">Selected</span>
-      </div>
-      <div class="card-trend" [class.action]="selection.selected.length > 0">
-        <mat-icon>checklist</mat-icon>
-        <span>{{ selection.selected.length > 0 ? 'Ready' : 'None' }}</span>
+    <div class="stat-card selected-count" matRipple [matRippleColor]="'rgba(153,27,27,.10)'">
+      <div class="stat-icon"><mat-icon>checklist</mat-icon></div>
+      <div class="stat-body">
+        <span class="stat-value">{{ selection.selected.length }}</span>
+        <span class="stat-label">Selected</span>
       </div>
     </div>
   </div>
@@ -50,7 +47,7 @@
       </div>
 
       <!-- Sort -->
-      <button class="filter-btn" [matMenuTriggerFor]="sortMenu">
+      <button class="filter-btn" matRipple [matRippleColor]="'rgba(220,38,38,.08)'" [matMenuTriggerFor]="sortMenu">
         <mat-icon>sort</mat-icon><span>Sort</span>
       </button>
       <mat-menu #sortMenu="matMenu">
@@ -70,7 +67,7 @@
       }
 
       @if (selection.selected.length > 0) {
-        <button class="filter-btn bulk-confirm-inline" (click)="bulkConfirm()">
+        <button class="filter-btn bulk-confirm-inline" matRipple (click)="bulkConfirm()">
           <mat-icon>check_circle</mat-icon>
           Bulk Confirm ({{ selection.selected.length }})
         </button>
@@ -144,7 +141,7 @@
 
           <!-- Data rows -->
           @for (c of cases(); track c.id) {
-            <tr class="table-row" [class.selected]="selection.isSelected(c)"
+            <tr class="table-row" matRipple [matRippleColor]="'rgba(220,38,38,.05)'" [class.selected]="selection.isSelected(c)"
                 (click)="openDetail(c)">
               <td class="td checkbox-cell" (click)="$event.stopPropagation()">
                 <label class="check-wrap" (click)="$event.stopPropagation()">
@@ -255,7 +252,7 @@
       </div>
 
       @if (hasMore()) {
-        <button class="load-more-btn" (click)="loadMore()" [disabled]="loading()">
+        <button class="load-more-btn" matRipple (click)="loadMore()" [disabled]="loading()">
           @if (loading()) { <mat-spinner diameter="16"></mat-spinner> } @else { Load More }
           <span class="remaining-badge">{{ remainingCount() }} remaining</span>
         </button>
@@ -271,7 +268,7 @@
         <span class="page-size-label">Show</span>
         <div class="page-size-options">
           @for (size of pageSizeOptions; track size) {
-            <button class="page-size-btn"
+            <button class="page-size-btn" matRipple
                     [class.active]="svc.params().pageSize === size"
                     (click)="changePageSize(size)">{{ size }}</button>
           }
