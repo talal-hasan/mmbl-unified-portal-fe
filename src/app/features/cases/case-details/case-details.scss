@@ -762,7 +762,7 @@ mark.hl-matched { background: #d1fae5; color: inherit; border-radius: 2px; paddi
 }
 
 .tray-pill {
-  position: fixed; right: 24px; bottom: 24px; z-index: 1500; display: inline-flex; align-items: center;
+  position: fixed; right: 24px; bottom: 88px; z-index: 1500; display: inline-flex; align-items: center;
   gap: 6px; background: $grad-tab; color: #fff; border: none; border-radius: 24px; padding: 10px 16px;
   cursor: pointer; box-shadow: 0 6px 18px rgba(225,29,72,.4);
   mat-icon { font-size: 18px; width: 18px; height: 18px; }
@@ -774,7 +774,7 @@ mark.hl-matched { background: #d1fae5; color: inherit; border-radius: 2px; paddi
 }
 
 .tray-panel {
-  position: fixed; right: 24px; bottom: 24px; z-index: 1500; width: 320px; max-height: 420px;
+  position: fixed; right: 24px; bottom: 88px; z-index: 1500; width: 320px; max-height: 420px;
   display: flex; flex-direction: column; background: #fff; border: 2px solid $header-red; border-radius: 12px;
   box-shadow: 0 10px 32px rgba(0,0,0,.28); overflow: hidden;
 }

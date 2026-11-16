@@ -619,7 +619,7 @@ $priority-colors: (
 }
 
 .tray-pill {
-  position: fixed; right: 24px; bottom: 24px; z-index: 1500;
+  position: fixed; right: 24px; bottom: 88px; z-index: 1500;
   width: 52px; height: 52px; border-radius: 50%; border: none;
   background: $grad-tab; color: $white; cursor: pointer;
   display: flex; align-items: center; justify-content: center;
@@ -640,7 +640,7 @@ $priority-colors: (
 }
 
 .tray-panel {
-  position: fixed; right: 24px; bottom: 24px; z-index: 1500;
+  position: fixed; right: 24px; bottom: 88px; z-index: 1500;
   width: 380px; max-width: 92vw; max-height: 60vh;
   background: $white; border-radius: 14px; border: 1px solid $line-gray;
   box-shadow: 0 12px 40px rgba(0,0,0,.16);
@@ -814,7 +814,11 @@ $priority-colors: (
 }
 
 // ── Readiness checklist ──────────────────────────────────────────────────────
-.readiness-card { padding-bottom: 14px; }
+.readiness-card {
+  position: sticky; top: 10px; z-index: 20; padding-bottom: 14px;
+  box-shadow: 0 3px 12px rgba(0,0,0,.08);
+  &.needs-attention { border: 1.5px solid #f59e0b; }
+}
 .readiness-pills { display: flex; gap: 8px; flex-wrap: wrap; }
 .readiness-pill {
   display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; border-radius: 8px;
@@ -823,6 +827,7 @@ $priority-colors: (
   em { font-style: normal; font-weight: 600; opacity: .75; margin-left: 1px; }
   &.ready { background: #dcfce7; color: #15803d; }
 }
+.readiness-card.needs-attention .readiness-pill:not(.ready) { background: #fef2f2; color: #b91c1c; }
 
 // ── Requester grid ────────────────────────────────────────────────────────────
 .req-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
