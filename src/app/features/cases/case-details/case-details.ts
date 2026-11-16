@@ -1159,14 +1159,19 @@ Serial: TRN-2025-001`
 
   updateSubjectField(id: string, field: 'name' | 'cnic', value: string): void {
     if (this.isClosedCase()) return;
-    this.subjects.update(list => list.map(s => s.id === id ? { ...s, [field]: value } : s));
+    const formatted = field === 'cnic' ? this.formatCnic(value) : value;
+    this.subjects.update(list => list.map(s => s.id === id ? { ...s, [field]: formatted } : s));
     this.hasUnsavedChanges = true;
   }
 
   addChip(id: string, field: 'contacts' | 'accounts', value: string): void {
     if (this.isClosedCase()) return;
-    const v = value.trim();
+    const v = field === 'contacts' ? this.formatPhone(value) : this.formatAccount(value);
     if (!v) return;
+    if (field === 'contacts' && !this.isValidPhone(v)) {
+      this.snackBar.open('Enter a valid mobile number: 03XX-XXXXXXX or +923XX-XXXXXXX', 'Close', { duration: 3500 });
+      return;
+    }
     this.subjects.update(list => list.map(s => {
       if (s.id !== id) return s;
       if (s[field].includes(v)) return s;
@@ -1201,9 +1206,13 @@ Serial: TRN-2025-001`
   commitChipEdit(): void {
     const e = this.editingChip();
     if (!e) return;
-    const newValue = this.editingChipValue.trim();
+    const newValue = e.field === 'contacts' ? this.formatPhone(this.editingChipValue) : this.formatAccount(this.editingChipValue);
     this.editingChip.set(null);
     if (!newValue) return;
+    if (e.field === 'contacts' && !this.isValidPhone(newValue)) {
+      this.snackBar.open('Enter a valid mobile number: 03XX-XXXXXXX or +923XX-XXXXXXX', 'Close', { duration: 3500 });
+      return;
+    }
 
     this.subjects.update(list => list.map(s => {
       if (s.id !== e.subjId) return s;
@@ -1218,6 +1227,43 @@ Serial: TRN-2025-001`
 
   cancelChipEdit(): void {
     this.editingChip.set(null);
+  }
+
+  private formatCnic(value: string): string {
+    const digits = value.replace(/\D/g, '').slice(0, 13);
+    if (digits.length <= 5) return digits;
+    if (digits.length <= 12) return `${digits.slice(0, 5)}-${digits.slice(5)}`;
+    return `${digits.slice(0, 5)}-${digits.slice(5, 12)}-${digits.slice(12)}`;
+  }
+
+  private formatPhone(value: string): string {
+    const raw = value.trim();
+    const digits = raw.replace(/\D/g, '');
+    const international = raw.startsWith('+') || digits.startsWith('92');
+    if (international) {
+      const normalized = (digits.startsWith('92') ? digits : `92${digits}`).slice(0, 12);
+      if (normalized.length <= 6) return `+${normalized}`;
+      return `+${normalized.slice(0, 6)}-${normalized.slice(6)}`;
+    }
+    const normalized = digits.slice(0, 11);
+    if (normalized && (!normalized.startsWith('0') || (normalized.length > 1 && !normalized.startsWith('03')))) return '';
+    if (normalized.length <= 4) return normalized;
+    return `${normalized.slice(0, 4)}-${normalized.slice(4)}`;
+  }
+
+  private formatAccount(value: string): string {
+    return value.replace(/[^a-z0-9]/gi, '').toUpperCase();
+  }
+
+  private isValidPhone(value: string): boolean {
+    return /^(03\d{2}-\d{7}|\+923\d{2}-\d{7})$/.test(value);
+  }
+
+  replaceNameFromPaste(event: ClipboardEvent, id: string): void {
+    const pasted = event.clipboardData?.getData('text/plain')?.trim();
+    if (!pasted) return;
+    event.preventDefault();
+    if (window.confirm('Replace the current name with the pasted text?')) this.updateSubjectField(id, 'name', pasted);
   }
 
   /** Defensive string coercion — guards against .trim()/.length crashes on non-string Subject fields */

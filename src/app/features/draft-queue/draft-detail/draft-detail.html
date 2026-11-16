@@ -209,7 +209,7 @@
       @if (viewMode() === 'LEA') {
 
         <!-- Readiness checklist -->
-        <div class="dd-card readiness-card">
+        <div class="dd-card readiness-card" [class.needs-attention]="!isReadyToConfirm()">
           <h3 class="dd-card-title"><mat-icon>checklist</mat-icon> Confirmation Readiness</h3>
           <div class="readiness-pills">
             <span class="readiness-pill" [class.ready]="requesterReady()">
@@ -419,12 +419,13 @@
                   <label><mat-icon>person</mat-icon> Name</label>
                   <input class="subj-input" [ngModel]="subj.name"
                          (ngModelChange)="updateSubjectField(subj.id, 'name', $event)"
+                         (paste)="replaceNameFromPaste($event, subj.id)"
                          placeholder="Full name" />
                 </div>
 
                 <div class="subj-field">
                   <label><mat-icon>fingerprint</mat-icon> CNIC</label>
-                  <input class="subj-input" [ngModel]="subj.cnic"
+                  <input class="subj-input" inputmode="numeric" [ngModel]="subj.cnic"
                          (ngModelChange)="updateSubjectField(subj.id, 'cnic', $event)"
                          placeholder="XXXXX-XXXXXXX-X" />
                 </div>
@@ -443,7 +444,7 @@
                         </span>
                       }
                     }
-                    <input class="chip-add-input" placeholder="+ add"
+                    <input class="chip-add-input" inputmode="tel" placeholder="03XX-XXXXXXX or +923XX-XXXXXXX"
                            (keyup.enter)="addChip(subj.id, 'contacts', $any($event.target).value); $any($event.target).value=''" />
                   </div>
                 </div>
@@ -462,7 +463,7 @@
                         </span>
                       }
                     }
-                    <input class="chip-add-input" placeholder="+ add"
+                    <input class="chip-add-input" placeholder="Alphanumeric account / IBAN"
                            (keyup.enter)="addChip(subj.id, 'accounts', $any($event.target).value); $any($event.target).value=''" />
                   </div>
                 </div>
