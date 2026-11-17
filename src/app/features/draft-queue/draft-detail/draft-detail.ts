@@ -988,6 +988,21 @@ export class DraftDetailComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** Clicking an identifier highlight selects the whole detected value for dragging or adding to the tray. */
+  selectHighlightedIdentifier(event: MouseEvent, source: string): void {
+    const highlight = (event.target as HTMLElement).closest('mark.hl-unmatched, mark.hl-matched');
+    if (!highlight) return;
+    event.preventDefault();
+    const selection = window.getSelection();
+    if (!selection) return;
+    const range = document.createRange();
+    range.selectNodeContents(highlight);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    const rect = highlight.getBoundingClientRect();
+    this.selectionFab.set({ x: rect.right + window.scrollX, y: rect.top + window.scrollY - 36, text: highlight.textContent?.trim() ?? '', source });
+  }
+
   addSelectionToTray(): void {
     const fab = this.selectionFab();
     if (!fab) return;

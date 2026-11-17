@@ -785,6 +785,7 @@
                        [attr.draggable]="true"
                        (dragstart)="onExtractedDragStart($event)"
                        (mouseup)="onSelectableMouseUp($event, getApiFileName(att))"
+                       (click)="selectHighlightedIdentifier($event, getApiFileName(att))"
                        [innerHTML]="highlightedHtml(att.extractedText)"></pre>
                 </div>
               </div>
@@ -862,6 +863,7 @@
                              [attr.draggable]="true"
                              (dragstart)="onExtractedDragStart($event)"
                              (mouseup)="onSelectableMouseUp($event, msg.subject)"
+                             (click)="selectHighlightedIdentifier($event, msg.subject)"
                              [innerHTML]="highlightedHtml(stripHtmlToText(msg.body.content))"></pre>
                       </ng-container>
 

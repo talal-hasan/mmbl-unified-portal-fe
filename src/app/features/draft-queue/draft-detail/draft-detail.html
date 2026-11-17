@@ -613,6 +613,7 @@
                                  [attr.draggable]="true"
                                  (dragstart)="onDragStart($event)"
                                  (mouseup)="onSelectableMouseUp($event, msg.subject)"
+                                 (click)="selectHighlightedIdentifier($event, msg.subject)"
                                  [innerHTML]="highlightedHtml(stripHtmlToText(msg.body.content))"></pre>
                           }
 
@@ -644,6 +645,7 @@
                      [attr.draggable]="true"
                      (dragstart)="onDragStart($event)"
                      (mouseup)="onSelectableMouseUp($event, 'Original Email')"
+                     (click)="selectHighlightedIdentifier($event, 'Original Email')"
                      [innerHTML]="highlightedHtml(d.emailData.emailBody)"></pre>
               </div>
             }
@@ -811,6 +813,7 @@
                     <pre class="extracted-text-pre"
                          (dragstart)="onDragStart($event)"
                          (mouseup)="onSelectableMouseUp($event, getFileName(att))"
+                         (click)="selectHighlightedIdentifier($event, getFileName(att))"
                          [innerHTML]="highlightedHtml(att.extractedText)"></pre>
                   </div>
                 }
