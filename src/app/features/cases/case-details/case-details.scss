@@ -749,8 +749,8 @@ select.req-input { cursor: pointer; }
 .itm-source { font-size: 10px; color: $muted; text-transform: uppercase; letter-spacing: .3px; }
 
 // ── Text highlighting (extracted-text / email body) ─────────────────────────
-mark.hl-unmatched { background: #fde68a; color: inherit; border-radius: 2px; padding: 0 1px; cursor: default; }
-mark.hl-matched { background: #d1fae5; color: inherit; border-radius: 2px; padding: 0 1px; cursor: default; }
+mark.hl-unmatched { background: #fde68a; color: inherit; border-radius: 2px; padding: 0 1px; cursor: pointer; }
+mark.hl-matched { background: #d1fae5; color: inherit; border-radius: 2px; padding: 0 1px; cursor: pointer; }
 
 // ── Selection FAB + Tray ─────────────────────────────────────────────────────
 .selection-fab {

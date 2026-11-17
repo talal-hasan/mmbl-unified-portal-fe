@@ -950,13 +950,13 @@ select.req-input { cursor: pointer; }
 // Amber = looks like a CNIC/phone/account, not yet captured — primary signal
 ::ng-deep mark.hl-unmatched {
   background: #fef3c7; color: #92400e; padding: 1px 2px; border-radius: 3px;
-  font-weight: 700; cursor: help; border-bottom: 2px solid #f59e0b;
+  font-weight: 700; cursor: pointer; border-bottom: 2px solid #f59e0b;
 }
 
 // Muted green = already captured in a Subject — confirmatory, low-contrast
 ::ng-deep mark.hl-matched {
   background: #f0fdf4; color: #15803d; padding: 1px 2px; border-radius: 3px;
-  font-weight: 600; cursor: help; border-bottom: 1px solid #86efac;
+  font-weight: 600; cursor: pointer; border-bottom: 1px solid #86efac;
 }
 
 // ── Save button + last-saved indicator ───────────────────────────────────────
