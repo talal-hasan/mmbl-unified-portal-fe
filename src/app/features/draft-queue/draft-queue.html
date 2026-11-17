@@ -37,7 +37,7 @@
     <div class="toolbar-left">
       <div class="search-box">
         <mat-icon>search</mat-icon>
-        <input type="text" placeholder="Search subject, sender…"
+        <input type="text" placeholder="Search subject…"
                [value]="svc.searchQuery()" (input)="onSearch($event)" class="search-input">
         @if (isSearchMode()) {
           <button class="search-clear" (click)="clearSearch()" matTooltip="Clear search">
@@ -66,12 +66,6 @@
         <span class="search-mode-badge"><mat-icon>search</mat-icon>Search mode</span>
       }
 
-      @if (selection.selected.length > 0) {
-        <button class="filter-btn bulk-confirm-inline" matRipple (click)="bulkConfirm()">
-          <mat-icon>check_circle</mat-icon>
-          Bulk Confirm ({{ selection.selected.length }})
-        </button>
-      }
     </div>
 
     <div class="toolbar-right">
@@ -191,9 +185,9 @@
                       <mat-icon>compare_arrows</mat-icon> Review
                     </button>
                   } @else {
-                    <button class="act-confirm" (click)="confirmNew(c, $event)"
-                            matTooltip="Confirm as new case">
-                      <mat-icon>add_circle</mat-icon> Confirm
+                    <button class="act-merge" matTooltip="Open details and complete required fields before confirming"
+                            (click)="openDetail(c)">
+                      <mat-icon>open_in_full</mat-icon> Review
                     </button>
                   }
                   <button class="act-icon" [matMenuTriggerFor]="rowMenu" matTooltip="More">
@@ -202,9 +196,6 @@
                   <mat-menu #rowMenu="matMenu">
                     <button mat-menu-item (click)="openDetail(c)">
                       <mat-icon>open_in_full</mat-icon> Open Detail
-                    </button>
-                    <button mat-menu-item (click)="confirmNew(c, $event)">
-                      <mat-icon>add_circle_outline</mat-icon> Confirm as New
                     </button>
                     <button mat-menu-item (click)="rejectDraft(c, $event)">
                       <mat-icon>delete_outline</mat-icon> Reject Draft

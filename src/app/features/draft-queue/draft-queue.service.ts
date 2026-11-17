@@ -1,7 +1,7 @@
 import { Injectable, inject, signal, computed } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
-import { debounceTime, distinctUntilChanged, switchMap, catchError } from 'rxjs/operators';
+import { debounceTime, distinctUntilChanged, switchMap, catchError, map } from 'rxjs/operators';
 import { Subject, of, Subscription } from 'rxjs';
 
 // ── API shapes (from actual response) ────────────────────────────────────────
@@ -64,7 +64,7 @@ export class DraftQueueService {
   });
 
   // ── Search ─────────────────────────────────────────────────────────────────
-  private searchSubject = new Subject<string>();
+  private searchSubject = new Subject<{ query: string; append: boolean }>();
   readonly searchQuery  = signal('');
   readonly isSearchMode = computed(() => this.searchQuery().trim().length > 0);
 
@@ -72,10 +72,11 @@ export class DraftQueueService {
     this.searchSubject.pipe(
       debounceTime(400),
       distinctUntilChanged(),
-      switchMap(q => {
+      switchMap(({ query, append }) => {
+        const q = query;
         if (!q.trim()) {
           this.searchQuery.set('');
-          return of(null);
+          return of({ response: null as DraftListResponse | null, append });
         }
         this.loading.set(true);
         this.error.set(null);
@@ -90,16 +91,17 @@ export class DraftQueueService {
           .set('sortOrder', p.sortOrder);
         return this.http
           .get<DraftListResponse>(`${this.base}/case-management/cases/search`, { params })
-          .pipe(catchError(err => {
+          .pipe(map(response => ({ response, append })), catchError(err => {
             this.error.set(err.message ?? 'Search failed');
             this.loading.set(false);
-            return of(null);
+            return of({ response: null as DraftListResponse | null, append });
           }));
       })
-    ).subscribe(res => {
-      if (res) {
-        this.cases.set(res.records?.data ?? []);
-        this.totalRecords.set(res.totalRecords ?? 0);
+    ).subscribe(({ response, append }) => {
+      if (response) {
+        const page = response.records?.data ?? [];
+        this.cases.update(current => append ? [...current, ...page] : page);
+        this.totalRecords.set(response.totalRecords ?? 0);
       }
       this.loading.set(false);
     });
@@ -108,7 +110,7 @@ export class DraftQueueService {
   // ── Load ───────────────────────────────────────────────────────────────────
   private loadSub?: Subscription;
 
-  load(): void {
+  load(append = false): void {
     this.loadSub?.unsubscribe(); // cancel any in-flight request so overlapping calls can't race/clobber each other
     this.loading.set(true);
     this.error.set(null);
@@ -130,7 +132,8 @@ export class DraftQueueService {
       }))
       .subscribe(res => {
         if (res) {
-          this.cases.set(res.records?.data ?? []);
+          const page = res.records?.data ?? [];
+          this.cases.update(current => append ? [...current, ...page] : page);
           this.totalRecords.set(res.totalRecords ?? 0);
         }
         this.loading.set(false);
@@ -138,33 +141,31 @@ export class DraftQueueService {
   }
 
   // ── Search trigger ─────────────────────────────────────────────────────────
-  search(q: string): void {
+  search(q: string, append = false): void {
+    if (!append) this.params.update(p => ({ ...p, start: 0 }));
     this.searchQuery.set(q);
     if (!q.trim()) { this.load(); return; }
-    this.searchSubject.next(q);
+    this.searchSubject.next({ query: q, append });
   }
 
   // ── Param updates ──────────────────────────────────────────────────────────
   setSort(sort: string, sortOrder: 'asc' | 'desc'): void {
     this.params.update(p => ({ ...p, sort, sortOrder, start: 0 }));
-    this.isSearchMode() ? this.searchSubject.next(this.searchQuery()) : this.load();
+    this.isSearchMode() ? this.search(this.searchQuery()) : this.load();
   }
 
   setPage(start: number): void {
     this.params.update(p => ({ ...p, start }));
-    this.isSearchMode() ? this.searchSubject.next(this.searchQuery()) : this.load();
+    const append = start > 0;
+    this.isSearchMode() ? this.searchSubject.next({ query: this.searchQuery(), append }) : this.load(append);
   }
 
   setPageSize(pageSize: number): void {
     this.params.update(p => ({ ...p, pageSize, start: 0 }));
-    this.isSearchMode() ? this.searchSubject.next(this.searchQuery()) : this.load();
+    this.isSearchMode() ? this.search(this.searchQuery()) : this.load();
   }
 
   // ── Pagination helpers ─────────────────────────────────────────────────────
-  readonly hasMore = computed(() =>
-    this.params().start + this.cases().length < this.totalRecords()
-  );
-  readonly remainingCount = computed(() =>
-    Math.max(0, this.totalRecords() - this.params().start - this.cases().length)
-  );
+  readonly hasMore = computed(() => this.cases().length < this.totalRecords());
+  readonly remainingCount = computed(() => Math.max(0, this.totalRecords() - this.cases().length));
 }

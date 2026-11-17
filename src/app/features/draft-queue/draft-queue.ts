@@ -149,10 +149,9 @@ export class DraftQueueComponent implements OnInit {
   similarityClass(s: boolean): string { return s ? 'sim-yes' : 'sim-no'; }
 
   getDisplayedResults(): string {
-    const p = this.svc.params();
-    const shown = p.start + this.cases().length;
+    const shown = this.cases().length;
     const total = this.totalRecords();
     if (total === 0) return '0 results';
-    return `${p.start + 1}–${shown} of ${total} drafts`;
+    return `1–${shown} of ${total} drafts`;
   }
 }

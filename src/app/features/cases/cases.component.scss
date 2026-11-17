@@ -1159,6 +1159,20 @@ $card-radius: 10px;
   transition: transform 250ms cubic-bezier(0, 0, 0.2, 1);
 }
 
+// Keep the confirmed-cases list readable when the application-level dark theme is enabled.
+:host-context(.dark) .cases-list .mat-mdc-table {
+  --mat-table-background-color: #ffffff;
+  --mat-table-row-item-label-text-color: #000000;
+  background: #ffffff;
+  color: #000000;
+}
+
+:host-context(.dark) .cases-list .mat-mdc-row,
+:host-context(.dark) .cases-list .mat-mdc-cell {
+  background: #ffffff;
+  color: #000000;
+}
+
 .cdk-drag-placeholder {
   opacity: 0.3;
 }
