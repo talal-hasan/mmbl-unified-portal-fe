@@ -226,9 +226,7 @@ $card-radius: 10px;
     margin-bottom: 0;
   }
 
-  .table-container {
-    overflow-x: auto;
-  }
+  .table-container { overflow-x: hidden; }
 
   .cases-table {
     width: 100%;
@@ -610,7 +608,8 @@ $card-radius: 10px;
   .table-container {
     flex: 1;
     min-height: 0;
-    overflow: auto;
+    overflow-y: auto;
+    overflow-x: hidden;
   }
 }
 

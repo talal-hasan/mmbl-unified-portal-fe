@@ -240,7 +240,7 @@ export class CaseDetails implements OnInit {
   }
 
   // ── Email conversation thread (real endpoint) ───────────────────────────────
-  emailUserId = signal('zaameer@octans.ai'); // configurable — user can change who the thread is fetched as
+  emailUserId = signal('developer@octans.ai'); // configurable — user can change who the thread is fetched as
   editingEmailUserId = false;
   emailThread        = signal<EmailThreadMessage[]>([]);
   emailThreadLoading  = signal(false);
@@ -269,7 +269,7 @@ export class CaseDetails implements OnInit {
   }
 
   applyEmailUserId(value: string): void {
-    this.emailUserId.set(value.trim() || 'zaameer@octans.ai');
+    this.emailUserId.set(value.trim() || 'developer@octans.ai');
     this.editingEmailUserId = false;
     this.loadEmailThread(true);
   }
