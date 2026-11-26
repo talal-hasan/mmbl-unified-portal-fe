@@ -3,8 +3,8 @@
   display: flex;
   flex-direction: column;
   background:
-    radial-gradient(circle, rgba(225, 29, 72, 0.06) 1px, transparent 1px),
-    linear-gradient(160deg, #FAFAFA 0%, #F6F4F5 55%, #F5EEF0 100%);
+    radial-gradient(circle, color-mix(in srgb, var(--brand-primary) 12%, transparent) 1px, transparent 1px),
+    linear-gradient(160deg, var(--app-page) 0%, var(--app-page-alt) 100%);
   background-size: 22px 22px, 100% 100%;
   overflow: hidden;
 }

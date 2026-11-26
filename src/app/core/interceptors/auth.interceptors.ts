@@ -25,7 +25,7 @@ export const authInterceptor: HttpInterceptorFn = (
   }
 
   // ── MOCK MODE ──────────────────────────────────────────────────────────────
-  if (environment.mockAuth) {
+  if (environment.mockAuth || environment.demoBypassAuth) {
     return next(
       req.clone({ setHeaders: { Authorization: 'Bearer mock-token' } })
     );

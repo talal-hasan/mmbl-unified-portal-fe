@@ -16,6 +16,103 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+// Shared semantic surfaces. Legacy feature styles are intentionally covered here
+// so every route, dialog and widget follows the selected theme while individual
+// components are progressively migrated away from literal colour values.
+html, body { background: var(--app-page); color: var(--app-text); }
+
+html.dark {
+  color-scheme: dark;
+
+  body, .layout-container, .main-content,
+  .dashboard-content, .users-content, .analytics-content {
+    background-color: var(--app-page) !important;
+    color: var(--app-text);
+  }
+
+  .app-header {
+    background: rgba(16, 24, 23, .82) !important;
+    border-color: var(--app-border) !important;
+  }
+
+  .app-header .nav-chip, .app-header .action-btn,
+  .app-header .nav-scroll-btn {
+    background: var(--app-surface) !important;
+    border-color: var(--app-border) !important;
+    color: var(--app-text) !important;
+  }
+
+  .app-header .nav-chip:not(.active) mat-icon,
+  .app-header .action-btn mat-icon, .app-header .nav-scroll-btn mat-icon {
+    color: var(--app-text-muted) !important;
+  }
+
+  .mat-mdc-card, .mat-mdc-dialog-container .mdc-dialog__surface,
+  .mat-mdc-menu-panel, .mat-mdc-select-panel, .mat-mdc-autocomplete-panel,
+  [class*='card'], [class*='panel'], [class*='modal'], [class*='dialog'],
+  [class*='table-container'], [class*='table-wrapper'], [class*='content-section'] {
+    background-color: var(--app-surface) !important;
+    color: var(--app-text) !important;
+    border-color: var(--app-border) !important;
+  }
+
+  .mat-mdc-table, .mat-mdc-row, .mat-mdc-header-row,
+  table, thead, tbody, tr, td, th {
+    background-color: transparent !important;
+    color: var(--app-text) !important;
+    border-color: var(--app-border) !important;
+  }
+
+  input, textarea, select, .mat-mdc-text-field-wrapper,
+  .mat-mdc-form-field-focus-overlay {
+    background-color: var(--app-surface-raised) !important;
+    color: var(--app-text) !important;
+  }
+
+  .mat-mdc-form-field, .mat-mdc-select-value, .mat-mdc-select-arrow,
+  .mat-mdc-form-field-label, .mat-mdc-option, .mat-mdc-menu-item,
+  p, span, label, h1, h2, h3, h4, h5, h6 {
+    color: inherit;
+  }
+
+  .mat-mdc-option:hover, .mat-mdc-menu-item:hover, .mat-mdc-row:hover,
+  [class*='row']:hover, [class*='item']:hover {
+    background-color: var(--app-surface-raised) !important;
+  }
+
+  .login-wrapper, .form-section { background: var(--app-surface) !important; }
+
+  // Dashboard and manual-case layouts predate the semantic palette and carry
+  // literal light colours. These structural overrides keep all text, cards,
+  // inputs and borders at accessible dark-theme contrast levels.
+  .dashboard-content, .case-pipelines-container, .analytics-dashboard,
+  .cms-case-page, .reports-container { background: var(--app-page) !important; color: var(--app-text) !important; }
+  .dashboard-content :is(.cc-welcome, .focus-hero, .focus-item, .qa-btn, .ov-kpi-item, .chart-card, .chart-section, .case-pipelines-container),
+  .cms-case-page :is(.steps, .case-form, .form-section, .review-card, .success-card, .target-badge, .sla-panel),
+  .reports-container :is(.report-kpis article, .report-table-card) { background: var(--app-surface) !important; border-color: var(--app-border) !important; box-shadow: 0 8px 22px rgba(0, 0, 0, .22) !important; }
+  .dashboard-content :is(h1,h2,h3,h4,p,span,strong,small),
+  .cms-case-page :is(h1,h2,h3,p,span,strong,label),
+  .reports-container :is(h1,h2,h3,p,span,strong,small,th,td,label) { color: var(--app-text) !important; }
+  .dashboard-content :is(.section-header p,.cc-welcome p,.stat-label,.ov-kpi-label),
+  .cms-case-page :is(.page-header p,.section-heading p,.sla-panel span,.review-grid span,.result-grid span),
+  .reports-container :is(.report-kpis span,.report-kpis small, td span:not(.priority):not(.status), .report-toolbar label, footer) { color: var(--app-text-muted) !important; }
+  .dashboard-content .qa-btn, .dashboard-content .focus-item { border-color: var(--app-border) !important; }
+  .dashboard-content .ov-kpi-item { border-color: color-mix(in srgb, var(--brand-accent) 65%, var(--app-border)) !important; }
+  .dashboard-content .chart-card { border-top: 1px solid rgba(146, 190, 177, .15) !important; }
+  .cms-case-page .steps .active, .cms-case-page .steps .complete, .cms-case-page .sla-panel { background: color-mix(in srgb, var(--brand-primary) 16%, var(--app-surface)) !important; }
+  .cms-case-page .steps span { background: var(--app-surface-raised) !important; color: var(--app-text) !important; }
+  .cms-case-page .steps .active span, .cms-case-page .steps .complete span { background: var(--brand-primary) !important; color: #fff !important; }
+  .cms-case-page .mat-mdc-text-field-wrapper { border-color: var(--app-border) !important; }
+  .reports-container .priority.low { background: #203b25 !important; color: #a8e7a0 !important; }
+  .reports-container .priority.medium { background: #463b20 !important; color: #f2d27c !important; }
+  .reports-container :is(.priority.high,.priority.critical,.status.breached) { background: #47282a !important; color: #ffb4ab !important; }
+  .reports-container .status.open { background: #1d3950 !important; color: #b0d9ff !important; }
+  .reports-container .status.in-progress { background: #203d29 !important; color: #a7e3b0 !important; }
+  .reports-container .status.resolved { background: #173d36 !important; color: #8ae1ce !important; }
+}
+
+.todo-analytics { display: none !important; }
+
 // Component-specific styles
 .dashboard-content,
 .users-content,

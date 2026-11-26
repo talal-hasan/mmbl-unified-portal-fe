@@ -7,15 +7,15 @@
         <mat-icon>account_balance</mat-icon>
       </div>
       <div class="brand-text">
-        <h2>MMBL Portal</h2>
-        <span>Case Management</span>
+        <h2>{{ brandingService.brand().name }}</h2>
+        <span>{{ brandingService.brand().productName }}</span>
       </div>
     </div>
   </div>
 
   <!-- New Case CTA -->
   <div class="new-case-wrap">
-    <button class="new-case-btn" routerLink="/cases">
+    <button class="new-case-btn" routerLink="/cms-cases/new">
       <mat-icon>add</mat-icon>
       + New Case
     </button>
@@ -58,6 +58,16 @@
 
       <!-- Confirmed Case Queue -->
       <a
+        routerLink="/cms-cases/new"
+        routerLinkActive="active"
+        (click)="onNavClick()"
+        class="nav-item"
+      >
+        <mat-icon>note_add</mat-icon>
+        <span>Manual Case</span>
+      </a>
+
+      <a
         routerLink="/cases"
         routerLinkActive="active"
         (click)="onNavClick()"
@@ -70,16 +80,6 @@
         }
       </a>
 
-      <!-- Todos -->
-      <a
-        routerLink="/todos"
-        routerLinkActive="active"
-        (click)="onNavClick()"
-        class="nav-item"
-      >
-        <mat-icon>check_box</mat-icon>
-        <span>To-Do</span>
-      </a>
     </div>
 
     <!-- Reports -->

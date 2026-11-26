@@ -16,6 +16,7 @@ import { AuthService } from '../core/services/auth.service';
 import { CasesService } from '../features/cases/cases.service';
 import { DraftQueueService } from '../features/draft-queue/draft-queue.service';
 import { GlobalSearchService } from '../core/services/global-search.service';
+import { BrandingService } from '../core/services/branding.service';
 
 interface NavItem { label: string; path: string; queryParams?: Record<string, string>; badge?: number; }
 interface Notification {
@@ -38,6 +39,7 @@ export class HeaderComponent implements AfterViewInit, OnDestroy {
   casesService = inject(CasesService);
   draftQueueService = inject(DraftQueueService);
   globalSearchService = inject(GlobalSearchService);
+  brandingService = inject(BrandingService);
   router       = inject(Router);
 
   isFullscreen = signal(!!document.fullscreenElement);
@@ -75,10 +77,11 @@ export class HeaderComponent implements AfterViewInit, OnDestroy {
 
   readonly navItems = computed<NavItem[]>(() => [
     { label: 'Dashboard',   path: '/dashboard' },
+    { label: 'Manual Case', path: '/cms-cases/new' },
     { label: 'Draft Cases', path: '/draft-cases', badge: this.draftCount() },
     { label: 'Cases',       path: '/cases', badge: this.casesCount() },
+    { label: 'Ongoing',     path: '/cases', queryParams: { filter: 'ongoing' } },
     { label: 'Breached',    path: '/cases', queryParams: { filter: 'breached' } },
-    { label: 'To-Do',       path: '/todos' },
     { label: 'Reports',     path: '/reports' },
   ]);
 

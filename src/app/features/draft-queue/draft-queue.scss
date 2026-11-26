@@ -4,26 +4,26 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
 
-$bg-primary:    #f5f5f5;
-$bg-secondary:  #ffffff;
-$text-primary:  #000000;
-$text-secondary:#4a4a4a;
-$text-muted:    #888888;
-$accent-red:    #dc2626;
-$accent-black:  #000000;
+$bg-primary:    var(--app-page);
+$bg-secondary:  var(--app-surface);
+$text-primary:  var(--app-text);
+$text-secondary:var(--app-text-muted);
+$text-muted:    var(--app-text-muted);
+$accent-red:    var(--brand-analytics);
+$accent-black:  var(--app-text);
 $accent-white:  #ffffff;
 $accent-gray:   #6b7280;
 $accent-blue:   #3b82f6;
 $accent-orange: #f59e0b;
 $accent-green:  #10b981;
-$grad-tab: linear-gradient(120deg, #E11D48 0%, #BE123C 55%, #9F1239 100%);
+$grad-tab: var(--brand-gradient);
 
 $shadow-xs: 0 1px 2px rgba(0,0,0,.05);
 $shadow-sm: 0 1px 3px rgba(0,0,0,.08);
 $shadow-md: 0 4px 6px rgba(0,0,0,.07);
 
 // ── Premium/enterprise tokens — matches cases.component.scss ────────────────
-$line-gray: #EAEAEA;
+$line-gray: var(--app-border);
 $card-shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 1px 3px rgba(0, 0, 0, .05);
 $card-radius: 10px;
 
@@ -87,10 +87,10 @@ $card-radius: 10px;
       }
 
       // colour-code by card type — monotone red family
-      &.awaiting        { &::before { background: #F87171; } }
-      &.high-conf       { &::before { background: #EF4444; } }
-      &.suggestions     { &::before { background: #DC2626; } }
-      &.selected-count  { &::before { background: #991B1B; } }
+      &.awaiting        { &::before { background: var(--brand-analytics-light); } }
+      &.high-conf       { &::before { background: var(--brand-analytics); } }
+      &.suggestions     { &::before { background: var(--brand-analytics); } }
+      &.selected-count  { &::before { background: var(--brand-analytics-dark); } }
 
       .stat-icon {
         flex-shrink: 0;
@@ -101,10 +101,10 @@ $card-radius: 10px;
         mat-icon { font-size: 22px; width: 22px; height: 22px; }
       }
 
-      &.awaiting .stat-icon       { background: #FEF2F2; mat-icon { color: #F87171; } }
-      &.high-conf .stat-icon      { background: #FEE2E2; mat-icon { color: #EF4444; } }
-      &.suggestions .stat-icon    { background: #FEE2E2; mat-icon { color: #DC2626; } }
-      &.selected-count .stat-icon { background: #FCE4E4; mat-icon { color: #991B1B; } }
+      &.awaiting .stat-icon       { background: color-mix(in srgb, var(--brand-analytics-light) 18%, var(--app-surface)); mat-icon { color: var(--brand-analytics-light); } }
+      &.high-conf .stat-icon      { background: color-mix(in srgb, var(--brand-analytics) 14%, var(--app-surface)); mat-icon { color: var(--brand-analytics); } }
+      &.suggestions .stat-icon    { background: color-mix(in srgb, var(--brand-analytics) 14%, var(--app-surface)); mat-icon { color: var(--brand-analytics); } }
+      &.selected-count .stat-icon { background: color-mix(in srgb, var(--brand-analytics-dark) 15%, var(--app-surface)); mat-icon { color: var(--brand-analytics-dark); } }
 
       .stat-body {
         display: flex;
@@ -160,7 +160,7 @@ $card-radius: 10px;
     box-shadow: $card-shadow;
     transition: box-shadow 0.15s;
 
-    &:focus-within { box-shadow: 0 0 0 3px rgba(220,38,38,0.15); border-color: $accent-red; }
+    &:focus-within { box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-analytics) 18%, transparent); border-color: $accent-red; }
 
     mat-icon { color: $text-muted; font-size: 18px; width: 18px; height: 18px; }
 
@@ -186,13 +186,13 @@ $card-radius: 10px;
     position: relative;
     overflow: hidden;
     mat-icon { font-size: 16px; width: 16px; height: 16px; }
-    &:hover { background: #FEF2F2; border-color: #FECACA; color: $accent-red; }
+    &:hover { background: color-mix(in srgb, var(--brand-analytics) 8%, var(--app-surface)); border-color: var(--brand-analytics); color: $accent-red; }
   }
 
   .bulk-confirm-inline {
     background: $accent-red; color: $accent-white; border-color: $accent-red;
     animation: badge-pop 0.25s cubic-bezier(0.34,1.56,0.64,1);
-    &:hover { background: darken(#dc2626, 8%); }
+    &:hover { filter: brightness(.9); }
   }
   @keyframes badge-pop {
     from { transform: scale(0.85); opacity: 0; }
@@ -202,7 +202,7 @@ $card-radius: 10px;
   .clear-filters-btn {
     display: flex; align-items: center; gap: 4px;
     padding: 0 12px; height: 40px;
-    background: #FEF2F2; border: 1px solid #FECACA;
+    background: color-mix(in srgb, var(--brand-analytics) 8%, var(--app-surface)); border: 1px solid color-mix(in srgb, var(--brand-analytics) 35%, var(--app-border));
     border-radius: 8px;
     font-size: 12px; font-weight: 600;
     color: $accent-red; cursor: pointer;
@@ -491,6 +491,19 @@ $card-radius: 10px;
 }
 
 // ── Responsive ─────────────────────────────────────────────────────────────────
+// Legacy rows, empty states and pagination now inherit the semantic surface
+// tokens so the queue remains continuous with the surrounding dark canvas.
+:host-context(.dark) .cases-dashboard-container {
+  background: var(--app-page);
+  color: var(--app-text);
+
+  .stat-card, .cases-toolbar, .cases-list, .search-box, .filter-btn,
+  .pagination-wrap, .empty-state { background: var(--app-surface); border-color: var(--app-border); }
+  .td, .table-row:hover .td, .table-row.selected .td { color: var(--app-text); border-color: var(--app-border); background: var(--app-surface) !important; }
+  .sender-email, .date-cell, .sort-indicator, .no-att { color: var(--app-text-muted) !important; }
+  .search-input { color: var(--app-text); }
+}
+
 @media (max-width: 768px) {
   .cases-dashboard-container {
     padding: 8px 12px;

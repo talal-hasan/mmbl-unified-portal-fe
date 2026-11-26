@@ -17,7 +17,7 @@ import { environment } from '../environments/environment';
 
 // Keycloak only initialized in live mode
 // Mock mode: no Keycloak server needed
-const keycloakProviders = environment.mockAuth
+const keycloakProviders = environment.mockAuth || environment.demoBypassAuth
   ? []
   : [
       provideKeycloak({

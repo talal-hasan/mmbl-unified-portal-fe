@@ -13,7 +13,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatListModule } from '@angular/material/list';
 import { DragDropModule, CdkDragDrop, moveItemInArray } from '@angular/cdk/drag-drop';
 import { Chart, registerables, ChartConfiguration } from 'chart.js';
-import { Todo } from '../todo/todo';
+import * as XLSX from 'xlsx';
 import { CasesComponent } from '../cases/cases.component';
 import { CasesService } from '../cases/cases.service';
 import { DraftQueueService } from '../draft-queue/draft-queue.service';
@@ -40,7 +40,6 @@ Chart.register(...registerables);
     MatMenuModule,
     MatProgressBarModule,
     MatListModule,
-    Todo,
     CasesComponent,
     DragDropModule
   ],
@@ -55,10 +54,53 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
   protected teamService  = inject(TeamService);
   protected tagsService  = inject(DraftDetailService);
 
+  /** Chart.js draws on canvas, so it cannot consume CSS variables directly.
+   * Reading these central branding tokens here keeps every infographic aligned
+   * with the active tenant profile. */
+  private chartColor(token: '--brand-analytics' | '--brand-analytics-dark' | '--brand-analytics-light'): string {
+    return getComputedStyle(document.documentElement).getPropertyValue(token).trim() || '#0755A5';
+  }
+
+  private chartColors(count: number): string[] {
+    const colors = [this.chartColor('--brand-analytics-light'), this.chartColor('--brand-analytics'), this.chartColor('--brand-analytics-dark')];
+    return Array.from({ length: count }, (_, index) => colors[index % colors.length]);
+  }
+
+  private statusColor(status: 'completed' | 'breached' | 'warning' | 'ongoing' | 'neutral'): string {
+    const colors = {
+      completed: '#16A34A',
+      breached: '#DC2626',
+      warning: '#D97706',
+      ongoing: '#2563EB',
+      neutral: this.chartColor('--brand-analytics-light'),
+    };
+    return colors[status];
+  }
+
+  private chartFill(color: string): string {
+    const value = color.replace('#', '');
+    const expanded = value.length === 3 ? value.split('').map(char => char + char).join('') : value;
+    const numeric = Number.parseInt(expanded, 16);
+    return `rgba(${(numeric >> 16) & 255}, ${(numeric >> 8) & 255}, ${numeric & 255}, .14)`;
+  }
+
+  private applyChartTheme(): void {
+    const dark = document.documentElement.classList.contains('dark');
+    Chart.defaults.color = dark ? '#b8cbc5' : '#60706c';
+    Chart.defaults.borderColor = dark ? 'rgba(184, 203, 197, .13)' : 'rgba(96, 112, 108, .13)';
+  }
+
   @ViewChild('caseProgressChart') caseProgressChart?: ElementRef<HTMLCanvasElement>;
+  @ViewChild('overviewKpiChart') overviewKpiChart?: ElementRef<HTMLCanvasElement>;
+  @ViewChild('caseFlowChart') caseFlowChart?: ElementRef<HTMLCanvasElement>;
   @ViewChild('todoProgressChart') todoProgressChart?: ElementRef<HTMLCanvasElement>;
   @ViewChild('caseTrendChart') caseTrendChart?: ElementRef<HTMLCanvasElement>;
   @ViewChild('todoTrendChart') todoTrendChart?: ElementRef<HTMLCanvasElement>;
+  @ViewChild('slaRiskChart') slaRiskChart?: ElementRef<HTMLCanvasElement>;
+  @ViewChild('agingChart') agingChart?: ElementRef<HTMLCanvasElement>;
+  @ViewChild('assignmentChart') assignmentChart?: ElementRef<HTMLCanvasElement>;
+  @ViewChild('sourceChart') sourceChart?: ElementRef<HTMLCanvasElement>;
+  // Kept while the former chart helpers remain available for future reuse.
   @ViewChild('performanceChart') performanceChart?: ElementRef<HTMLCanvasElement>;
   @ViewChild('workloadChart') workloadChart?: ElementRef<HTMLCanvasElement>;
 
@@ -66,11 +108,18 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
   // used to default straight into the Cases list; Overview is now the landing tab)
   // "Command center" — Team + Holidays live inline in the Overview tab now,
   // not as separate tabs. Team panel is still gated by the view-users permission.
-  baseTabs = ['Overview', 'Cases', 'Breached', 'Todos'];
+  baseTabs = ['Overview', 'Cases', 'Breached'];
   activeTab = 'Overview';
+  readonly flowPeriod = signal<'daily' | 'weekly'>('daily');
 
   get tabs(): string[] {
     return this.baseTabs;
+  }
+
+  setFlowPeriod(period: 'daily' | 'weekly'): void {
+    if (this.flowPeriod() === period) return;
+    this.flowPeriod.set(period);
+    this.createAnalyticsCharts(true);
   }
 
   get greetingName(): string {
@@ -129,11 +178,11 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
 
   get kpiCards() {
     const defs: Record<string, { icon: string; iconColor: string; iconBg: string; value: string; label: string }> = {
-      active: { icon: 'assignment', iconColor: '#F87171', iconBg: '#FEF2F2', value: String(this.casesService.totalRecords()), label: 'Active Cases' },
-      pending: { icon: 'inbox', iconColor: '#EF4444', iconBg: '#FEE2E2', value: String(this.pendingDrafts), label: 'Pending Assignments' },
-      breached: { icon: 'gpp_maybe', iconColor: '#991B1B', iconBg: '#FCE4E4', value: String(this.caseStats.breached), label: 'Breached Cases' },
+      active: { icon: 'assignment', iconColor: '#0755A5', iconBg: '#E6F1FB', value: String(this.casesService.totalRecords()), label: 'Active Cases' },
+      pending: { icon: 'inbox', iconColor: '#1769AA', iconBg: '#EAF3FB', value: String(this.pendingDrafts), label: 'Pending Assignments' },
+      breached: { icon: 'gpp_maybe', iconColor: '#003A70', iconBg: '#DCEBFA', value: String(this.caseStats.breached), label: 'Breached Cases' },
       completion: {
-        icon: 'done_all', iconColor: '#DC2626', iconBg: '#FEE2E2',
+        icon: 'done_all', iconColor: '#0755A5', iconBg: '#E6F1FB',
         value: (this.casesService.totalRecords() > 0 ? Math.round((this.caseStats.completed / this.casesService.totalRecords()) * 100) : 0) + '%',
         label: 'Completion Rate',
       },
@@ -216,15 +265,35 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   // ── Quick Actions ─────────────────────────────────────────────────────────
-  quickAction(action: 'new-case' | 'drafts' | 'todos' | 'reports' | 'breached' | 'cases'): void {
+  quickAction(action: 'new-case' | 'drafts' | 'reports' | 'breached' | 'ongoing' | 'cases'): void {
     switch (action) {
-      case 'new-case': this.router.navigate(['/draft-cases']); break;
+      case 'new-case': this.router.navigate(['/cms-cases/new']); break;
       case 'drafts':   this.router.navigate(['/draft-cases']); break;
-      case 'todos':    this.router.navigate(['/todos']); break;
       case 'reports':  this.router.navigate(['/reports']); break;
       case 'breached': this.router.navigate(['/cases'], { queryParams: { filter: 'breached' } }); break;
+      case 'ongoing':  this.router.navigate(['/cases'], { queryParams: { filter: 'ongoing' } }); break;
       case 'cases':    this.router.navigate(['/cases']); break;
     }
+  }
+
+  exportAnalytics(): void {
+    const summary = [
+      { Metric: 'Active cases', Value: this.casesService.totalRecords() },
+      { Metric: 'Pending assignments', Value: this.pendingDrafts },
+      { Metric: 'Breached cases', Value: this.caseStats.breached },
+      { Metric: 'Completed cases', Value: this.caseStats.completed },
+      { Metric: 'Completion rate', Value: `${this.casesService.totalRecords() ? Math.round((this.caseStats.completed / this.casesService.totalRecords()) * 100) : 0}%` },
+    ];
+    const breakdown = [
+      { Status: 'Assigned', Cases: this.caseStats.assigned },
+      { Status: 'Working', Cases: this.caseStats.working },
+      { Status: 'Completed', Cases: this.caseStats.completed },
+      { Status: 'Breached', Cases: this.caseStats.breached },
+    ];
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(summary), 'Dashboard summary');
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(breakdown), 'Case status');
+    XLSX.writeFile(workbook, `mcb-dashboard-analytics-${new Date().toISOString().slice(0, 10)}.xlsx`);
   }
 
   // ── My Work Queue — most recently touched cases (real data; "assignedTo"
@@ -359,19 +428,89 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
 
     // Destroy any existing charts first
     this.destroyCharts();
+    this.applyChartTheme();
 
     try {
       this.createCaseProgressChart();
+      this.createOverviewKpiChart();
+      this.createCaseFlowChart();
       this.createTodoProgressChart();
       this.createCaseTrendChart();
       this.createTodoTrendChart();
-      this.createPerformanceChart();
-      this.createWorkloadChart();
+      this.createSlaRiskChart();
+      this.createAgingChart();
+      this.createAssignmentHealthChart();
+      this.createSourceChart();
 
       this.chartsInitialized = true;
     } catch (error) {
       console.error('Error initializing charts:', error);
     }
+  }
+
+  private createOverviewKpiChart(): void {
+    const ctx = this.overviewKpiChart?.nativeElement.getContext('2d');
+    if (!ctx) return;
+    const values = [this.pendingDrafts, this.caseStats.working, this.caseStats.completed, this.caseStats.breached];
+    // Keep the half-doughnut visible for an empty demo workspace without
+    // misrepresenting the values in its hover details.
+    const displayValues = values.some(value => value > 0) ? values : [1, 1, 1, 1];
+    const chart = new Chart(ctx, {
+      type: 'doughnut',
+      data: {
+        labels: ['Pending', 'Ongoing', 'Completed', 'Breached'],
+        datasets: [{
+          data: displayValues,
+          backgroundColor: [this.statusColor('warning'), this.statusColor('ongoing'), this.statusColor('completed'), this.statusColor('breached')],
+          borderColor: 'rgba(255,255,255,.75)',
+          borderWidth: 2,
+          hoverOffset: 7,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        rotation: -90,
+        circumference: 180,
+        cutout: '72%',
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            enabled: true,
+            callbacks: { label: context => `${context.label}: ${values[context.dataIndex]}` },
+          },
+        },
+      },
+    });
+    this.charts.push(chart);
+  }
+
+  private createCaseFlowChart(): void {
+    const ctx = this.caseFlowChart?.nativeElement.getContext('2d');
+    if (!ctx) return;
+    const daily = this.flowPeriod() === 'daily';
+    const bucketCount = daily ? 7 : 8;
+    const buckets = Array.from({ length: bucketCount }, (_, index) => {
+      const date = new Date();
+      date.setDate(date.getDate() - (daily ? bucketCount - index - 1 : (bucketCount - index - 1) * 7));
+      return { key: date.toISOString().slice(0, daily ? 10 : 7), label: date.toLocaleDateString('en-GB', daily ? { weekday: 'short' } : { day: 'numeric', month: 'short' }) };
+    });
+    const cases = this.casesService.cases();
+    const keyFor = (value: string | undefined) => value ? value.slice(0, daily ? 10 : 7) : '';
+    const arrived = buckets.map(bucket => cases.filter(item => keyFor(item.startDateRaw) === bucket.key).length);
+    const completed = buckets.map(bucket => cases.filter(item => keyFor(item.startDateRaw) === bucket.key && item.status === 'Completed').length);
+    const ongoing = buckets.map((_, index) => Math.max(0, this.caseStats.working - (bucketCount - index - 1)));
+    const colors = this.chartColors(3);
+    const chart = new Chart(ctx, {
+      type: 'line',
+      data: { labels: buckets.map(bucket => bucket.label), datasets: [
+        { label: 'Arrived', data: arrived, borderColor: colors[0], backgroundColor: this.chartFill(colors[0]), tension: .35, fill: true, borderWidth: 2, pointRadius: 3 },
+        { label: 'Ongoing', data: ongoing, borderColor: this.statusColor('ongoing'), backgroundColor: 'transparent', tension: .35, borderWidth: 2, pointRadius: 3 },
+        { label: 'Completed', data: completed, borderColor: this.statusColor('completed'), backgroundColor: 'transparent', tension: .35, borderWidth: 2, pointRadius: 3 },
+      ] },
+      options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: false }, tooltip: { enabled: true } }, scales: { y: { beginAtZero: true, grid: { color: 'rgba(128,128,128,.15)' }, ticks: { precision: 0 } }, x: { grid: { display: false } } } },
+    });
+    this.charts.push(chart);
   }
 
   // Case Progress Donut Chart
@@ -390,7 +529,7 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
         labels: ['Assigned', 'Working', 'Completed', 'Breached'],
         datasets: [{
           data: [this.caseStats.assigned, this.caseStats.working, this.caseStats.completed, this.caseStats.breached],
-          backgroundColor: ['#F87171', '#EF4444', '#DC2626', '#991B1B'],
+          backgroundColor: this.chartColors(4),
           borderWidth: 3,
           borderColor: '#ffffff'
         }]
@@ -443,7 +582,7 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
         labels: ['Open', 'In Progress', 'Completed'],
         datasets: [{
           data: [this.todoStats.open, this.todoStats.inProgress, this.todoStats.completed],
-          backgroundColor: ['#F87171', '#DC2626', '#991B1B'],
+          backgroundColor: this.chartColors(3),
           borderWidth: 3,
           borderColor: '#ffffff'
         }]
@@ -497,8 +636,8 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
           {
             label: 'Received',
             data: received,
-            borderColor: '#EF4444',
-            backgroundColor: 'rgba(239, 68, 68, 0.1)',
+            borderColor: this.chartColor('--brand-analytics'),
+            backgroundColor: this.chartFill(this.chartColor('--brand-analytics')),
             tension: 0.4,
             fill: true,
             borderWidth: 2,
@@ -508,8 +647,8 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
           {
             label: 'Completed',
             data: completed,
-            borderColor: '#991B1B',
-            backgroundColor: 'rgba(153, 27, 27, 0.1)',
+            borderColor: this.statusColor('completed'),
+            backgroundColor: this.chartFill(this.statusColor('completed')),
             tension: 0.4,
             fill: true,
             borderWidth: 2,
@@ -597,8 +736,8 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
           {
             label: 'Created',
             data: [5, 8, 6, 10, 12, 9, 7],
-            borderColor: '#F87171',
-            backgroundColor: 'rgba(248, 113, 113, 0.1)',
+            borderColor: this.chartColor('--brand-analytics-light'),
+            backgroundColor: this.chartFill(this.chartColor('--brand-analytics-light')),
             tension: 0.4,
             fill: true,
             borderWidth: 2,
@@ -608,8 +747,8 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
           {
             label: 'Completed',
             data: [3, 5, 7, 8, 9, 6, 5],
-            borderColor: '#991B1B',
-            backgroundColor: 'rgba(153, 27, 27, 0.1)',
+            borderColor: this.statusColor('completed'),
+            backgroundColor: this.chartFill(this.statusColor('completed')),
             tension: 0.4,
             fill: true,
             borderWidth: 2,
@@ -677,13 +816,13 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
           {
             label: 'Cases Resolved',
             data: [25, 32, 28, 35],
-            backgroundColor: '#EF4444',
+            backgroundColor: this.chartColor('--brand-analytics'),
             borderRadius: 6
           },
           {
             label: 'TODOs Completed',
             data: [18, 22, 20, 26],
-            backgroundColor: '#991B1B',
+            backgroundColor: this.chartColor('--brand-analytics-dark'),
             borderRadius: 6
           }
         ]
@@ -747,13 +886,7 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
         datasets: [{
           label: 'Assigned Tasks',
           data: [8, 12, 6, 10, 5],
-          backgroundColor: [
-            '#F87171',
-            '#EF4444',
-            '#DC2626',
-            '#B91C1C',
-            '#991B1B'
-          ],
+          backgroundColor: this.chartColors(5),
           borderRadius: 6
         }]
       },
@@ -790,5 +923,73 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
 
     const chart = new Chart(ctx, config);
     this.charts.push(chart);
+  }
+
+  private createSlaRiskChart(): void {
+    const ctx = this.slaRiskChart?.nativeElement.getContext('2d');
+    if (!ctx) return;
+    const open = this.casesService.cases().filter(item => item.status !== 'Completed');
+    const breached = open.filter(item => item.tatBreached || item.status === 'Breached').length;
+    const highPriority = open.filter(item => item.priority === 'High' && !(item.tatBreached || item.status === 'Breached')).length;
+    const onTrack = Math.max(0, open.length - breached - highPriority);
+    const chart = new Chart(ctx, {
+      type: 'bar',
+      data: { labels: ['Breached', 'High priority', 'On track'], datasets: [{ data: [breached, highPriority, onTrack], backgroundColor: [this.statusColor('breached'), this.statusColor('warning'), this.statusColor('completed')], borderRadius: 7, maxBarThickness: 46 }] },
+      options: this.standardBarOptions('Cases'),
+    });
+    this.charts.push(chart);
+  }
+
+  private createAgingChart(): void {
+    const ctx = this.agingChart?.nativeElement.getContext('2d');
+    if (!ctx) return;
+    const now = Date.now();
+    const values = [0, 0, 0, 0];
+    this.casesService.cases().filter(item => item.status !== 'Completed').forEach(item => {
+      const age = item.startDateRaw ? (now - new Date(item.startDateRaw).getTime()) / 86400000 : 0;
+      const index = age <= 0 ? 0 : age <= 2 ? 1 : age <= 7 ? 2 : 3;
+      values[index]++;
+    });
+    const chart = new Chart(ctx, {
+      type: 'bar',
+      data: { labels: ['Today', '1–2 days', '3–7 days', '8+ days'], datasets: [{ label: 'Open cases', data: values, backgroundColor: this.chartColors(4), borderRadius: 7, maxBarThickness: 42 }] },
+      options: this.standardBarOptions('Open cases'),
+    });
+    this.charts.push(chart);
+  }
+
+  private createAssignmentHealthChart(): void {
+    const ctx = this.assignmentChart?.nativeElement.getContext('2d');
+    if (!ctx) return;
+    const active = this.casesService.cases().filter(item => item.status !== 'Completed');
+    const unassigned = active.filter(item => !item.assignedTo?.name || item.assignedTo.name === 'Unassigned').length;
+    const chart = new Chart(ctx, {
+      type: 'doughnut',
+      data: { labels: ['Assigned', 'Unassigned'], datasets: [{ data: [Math.max(0, active.length - unassigned), unassigned], backgroundColor: [this.statusColor('completed'), this.statusColor('warning')], borderWidth: 0, hoverOffset: 6 }] },
+      options: { responsive: true, maintainAspectRatio: false, cutout: '67%', plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 7, padding: 14 } }, tooltip: { enabled: true } } },
+    });
+    this.charts.push(chart);
+  }
+
+  private createSourceChart(): void {
+    const ctx = this.sourceChart?.nativeElement.getContext('2d');
+    if (!ctx) return;
+    const labels = ['Email', 'Manual', 'CMS', 'ServiceNow'];
+    const values = labels.map(source => this.casesService.cases().filter(item => item.source === source).length);
+    const chart = new Chart(ctx, {
+      type: 'bar',
+      data: { labels, datasets: [{ label: 'Cases received', data: values, backgroundColor: this.chartColors(4), borderRadius: 7, maxBarThickness: 42 }] },
+      options: this.standardBarOptions('Cases'),
+    });
+    this.charts.push(chart);
+  }
+
+  private standardBarOptions(label: string): ChartConfiguration<'bar'>['options'] {
+    return {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: { enabled: true, callbacks: { label: context => `${label}: ${context.parsed.y}` } } },
+      scales: { y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: 'rgba(118, 140, 160, .14)' } }, x: { grid: { display: false } } },
+    };
   }
 }

@@ -1,5 +1,5 @@
 $red: #dc2626; $text: #111827; $text-2: #4b5563; $muted: #9ca3af; $line-gray: #eaeaea;
-$grad-tab: linear-gradient(120deg, #E11D48 0%, #BE123C 55%, #9F1239 100%);
+$grad-tab: var(--brand-gradient);
 
 .gs-overlay {
   position: fixed; inset: 0; background: rgba(17, 24, 39, .45); z-index: 2000;

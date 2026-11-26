@@ -11,11 +11,15 @@
     <div class="branding-section">
       <div class="brand-content">
         <div class="logo-section">
-          <mat-icon class="brand-logo">dashboard</mat-icon>
-          <h1>Octans Digital</h1>
+          @if (brandingService.brand().logoUrl) {
+            <img class="brand-logo-image" [src]="brandingService.brand().logoUrl" [alt]="brandingService.brand().name + ' logo'" />
+          } @else {
+            <mat-icon class="brand-logo">account_balance</mat-icon>
+          }
+          <h1>{{ brandingService.brand().name }}</h1>
         </div>
-        <h2>MMBL Dashboard</h2>
-        <p>Powerful case management tool for modern businesses</p>
+        <h2>{{ brandingService.brand().productName }}</h2>
+        <p>Secure case management for modern banking teams</p>
       </div>
     </div>
 
