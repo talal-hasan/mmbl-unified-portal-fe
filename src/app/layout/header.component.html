@@ -1,24 +1,27 @@
 <!-- ═══════════════════════════════════════════════════════════════════════════
-  MMBL Header — Healix-style: transparent bar, chip nav, gradient active tab
+  Branded application header: transparent bar, chip navigation and active state
   ═══════════════════════════════════════════════════════════════════════════ -->
-<header class="mmbl-header">
+<header class="app-header">
 
   <!-- LEFT: Logo -->
   <div class="header-logo">
-    <div class="logo-icon">
+    @if (brandingService.brand().logoUrl) {
+      <img class="brand-image" [src]="brandingService.brand().logoUrl" [alt]="brandingService.brand().name + ' logo'" />
+    } @else {
+    <div class="logo-icon" aria-hidden="true">
       <svg width="26" height="26" viewBox="0 0 26 26" fill="none">
         <defs>
-          <linearGradient id="mmblLogoGrad" x1="0" y1="0" x2="26" y2="26" gradientUnits="userSpaceOnUse">
-            <stop offset="0%"  stop-color="#E11D48"/>
-            <stop offset="55%" stop-color="#BE123C"/>
-            <stop offset="100%" stop-color="#9F1239"/>
+          <linearGradient id="brandLogoGrad" x1="0" y1="0" x2="26" y2="26" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="var(--brand-primary)"/>
+            <stop offset="100%" stop-color="var(--brand-primary-dark)"/>
           </linearGradient>
         </defs>
-        <rect width="26" height="26" rx="7" fill="url(#mmblLogoGrad)"/>
-        <path d="M6 19V9l3.5 5L13 8l3.5 6L20 9v10" stroke="white" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect width="26" height="26" rx="7" fill="url(#brandLogoGrad)"/>
+        <path d="M6 19V8l4 6 3-6 3 6 4-6v11" stroke="white" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
     </div>
-    <span class="logo-text">MMBL</span>
+    }
+    <span class="logo-text">{{ brandingService.brand().shortName }}</span>
   </div>
 
   <!-- CENTER: Chip nav with scroll arrows -->
@@ -65,6 +68,10 @@
     <!-- Global search -->
     <button class="action-btn" (click)="globalSearchService.openPalette()" aria-label="Search (Ctrl+K)" matTooltip="Search (Ctrl+K)">
       <mat-icon>search</mat-icon>
+    </button>
+
+    <button class="action-btn" (click)="themeService.toggleTheme()" [attr.aria-label]="themeService.isDarkMode() ? 'Use light mode' : 'Use dark mode'" [matTooltip]="themeService.isDarkMode() ? 'Use light mode' : 'Use dark mode'">
+      <mat-icon>{{ themeService.isDarkMode() ? 'light_mode' : 'dark_mode' }}</mat-icon>
     </button>
 
     <!-- Notifications -->

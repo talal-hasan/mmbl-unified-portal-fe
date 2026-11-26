@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 480" role="img" aria-labelledby="title">
+  <title id="title">MCB Bank</title>
+  <rect width="480" height="480" fill="#fff"/>
+  <g fill="#36ae27">
+    <path d="M81 69c96-42 216-42 318 0l-159 71z"/>
+    <path d="M37 115c35-1 94 15 203 70l-27 17c-49-34-112-52-176-53z"/>
+    <path d="M443 115c-35-1-94 15-203 70l27 17c49-34 112-52 176-53z"/>
+    <path d="M16 150h123c59 0 105 21 105 65v58H16z"/>
+    <path d="M464 150H341c-59 0-105 21-105 65v58h228z"/>
+    <rect x="8" y="405" width="464" height="28"/>
+  </g>
+  <text x="240" y="390" text-anchor="middle" fill="#0755a5" font-family="Georgia, 'Times New Roman', serif" font-size="129" font-weight="700" letter-spacing="-11">MCB</text>
+</svg>

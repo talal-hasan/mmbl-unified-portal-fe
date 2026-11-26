@@ -15,6 +15,18 @@ cat > "$ENV_FILE" <<ENVEOF
     API_URL:         '${API_URL:-https://k-client.octans.ai/mmbl/api/v1}',
     API_BASE_URL:    '${API_BASE_URL:-https://k-client.octans.ai/mmbl/api/v1}',
     MOCK_AUTH:       '${MOCK_AUTH:-false}',
+    DEMO_BYPASS_AUTH: '${DEMO_BYPASS_AUTH:-false}',
+    BRAND_PROFILE:   '${BRAND_PROFILE:-mcb}',
+    BRAND_NAME:      '${BRAND_NAME:-MCB Bank}',
+    BRAND_SHORT_NAME:'${BRAND_SHORT_NAME:-MCB}',
+    BRAND_PRODUCT_NAME: '${BRAND_PRODUCT_NAME:-Case Management}',
+    BRAND_LOGO_URL:  '${BRAND_LOGO_URL:-}',
+    BRAND_PRIMARY:   '${BRAND_PRIMARY:-}',
+    BRAND_PRIMARY_DARK: '${BRAND_PRIMARY_DARK:-}',
+    BRAND_ACCENT:    '${BRAND_ACCENT:-}',
+    BRAND_ANALYTICS: '${BRAND_ANALYTICS:-}',
+    BRAND_ANALYTICS_DARK: '${BRAND_ANALYTICS_DARK:-}',
+    BRAND_ANALYTICS_LIGHT: '${BRAND_ANALYTICS_LIGHT:-}',
   };
 }(window));
 ENVEOF

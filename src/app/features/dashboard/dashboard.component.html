@@ -1,11 +1,6 @@
 <div class="dashboard-content" style="margin-top: -40px;">
   <!-- Case Pipelines Container -->
   <div class="case-pipelines-container">
-    <!-- Header -->
-    <div class="header header-minimal">
-      <h1 class="title">Command Center</h1>
-    </div>
-
     <!-- Analytics Tab -->
     <div class="analytics-dashboard">
 
@@ -21,6 +16,13 @@
             @if (caseStats.breached === 0) { No breached SLAs. } @else { <strong>{{ caseStats.breached }}</strong> breached SLA{{ caseStats.breached === 1 ? '' : 's' }}. }
           </p>
         </div>
+        <nav class="cc-quick-actions" aria-label="Quick actions">
+          <button type="button" (click)="quickAction('new-case')" matTooltip="Create Manual Case"><mat-icon>add</mat-icon><span>New</span></button>
+          <button type="button" (click)="quickAction('drafts')" matTooltip="View Draft Cases"><mat-icon>drafts</mat-icon><span>Drafts</span></button>
+          <button type="button" (click)="quickAction('cases')" matTooltip="View Cases"><mat-icon>folder_open</mat-icon><span>Cases</span></button>
+          <button type="button" (click)="quickAction('breached')" matTooltip="View Breached Cases"><mat-icon>gpp_maybe</mat-icon><span>Breached</span></button>
+          <button type="button" (click)="quickAction('reports')" matTooltip="View Reports"><mat-icon>bar_chart</mat-icon><span>Reports</span></button>
+        </nav>
         <div class="cc-welcome-meta">
           <span class="cc-welcome-role">{{ authService.userRole() }}</span>
           <span class="cc-welcome-date">{{ todayLabel }}</span>
@@ -28,49 +30,7 @@
       </div>
 
       <!-- ═══ 2. Today's Focus (hero) ═══ -->
-      <div class="section-header">
-        <div class="section-accent"></div>
-        <div>
-          <h3>Today's Focus</h3>
-          <p>Tasks requiring your immediate attention</p>
-        </div>
-      </div>
-      <div class="focus-hero">
-        <div class="focus-item" *ngFor="let item of todaysFocusItems" [class]="'tone-' + item.tone">
-          <mat-icon>{{ item.icon }}</mat-icon>
-          <span>{{ item.label }}</span>
-        </div>
-      </div>
-
       <!-- ═══ 4. Quick Actions ═══ -->
-      <div class="section-header">
-        <div class="section-accent"></div>
-        <div>
-          <h3>Quick Actions</h3>
-          <p>Jump straight to what you need</p>
-        </div>
-      </div>
-      <div class="quick-actions">
-        <button class="qa-btn" (click)="quickAction('new-case')">
-          <mat-icon>add_circle</mat-icon> New Case
-        </button>
-        <button class="qa-btn" (click)="quickAction('drafts')">
-          <mat-icon>drafts</mat-icon> View Drafts
-        </button>
-        <button class="qa-btn" (click)="quickAction('cases')">
-          <mat-icon>folder_open</mat-icon> All Cases
-        </button>
-        <button class="qa-btn" (click)="quickAction('breached')">
-          <mat-icon>gpp_maybe</mat-icon> Breached
-        </button>
-        <button class="qa-btn" (click)="quickAction('todos')">
-          <mat-icon>checklist</mat-icon> View TODOs
-        </button>
-        <button class="qa-btn" (click)="quickAction('reports')">
-          <mat-icon>bar_chart</mat-icon> Reports
-        </button>
-      </div>
-
       <!-- ═══ 3. Operational KPIs ═══ -->
       <div class="section-header">
         <div class="section-accent"></div>
@@ -79,32 +39,38 @@
           <p>Live counts across your case pipeline</p>
         </div>
       </div>
-      <div class="ov-kpi-grid" cdkDropList cdkDropListOrientation="horizontal" (cdkDropListDropped)="dropKpi($event)">
-        <div class="ov-kpi-item" *ngFor="let card of kpiCards" cdkDrag>
-          <div class="ov-kpi-drag-handle" cdkDragHandle matTooltip="Drag to reorder">
-            <mat-icon>drag_indicator</mat-icon>
-          </div>
-          <div class="ov-kpi-icon" [style.background]="card.iconBg">
-            <mat-icon [style.color]="card.iconColor">{{ card.icon }}</mat-icon>
-          </div>
-          <div class="ov-kpi-details">
-            <span class="ov-kpi-value">{{ card.value }}</span>
-            <span class="ov-kpi-label">{{ card.label }}</span>
+      <div class="dashboard-overview-grid">
+      <section class="operations-summary" aria-label="Operational KPI summary">
+        <div class="operations-summary-head"><div><span>Total cases</span><strong>{{ casesService.totalRecords() }}</strong><small>Across the active pipeline</small></div><button type="button" class="ops-export" (click)="exportAnalytics()" matTooltip="Download analytics as Excel"><mat-icon>download</mat-icon></button></div>
+        <div class="operations-summary-body">
+          <div class="overview-chart"><canvas #overviewKpiChart></canvas></div>
+          <div class="operations-metrics">
+            <button type="button" (click)="quickAction('drafts')"><i class="metric-dot pending"></i><span>Pending</span><strong>{{ pendingDrafts }}</strong></button>
+            <button type="button" (click)="quickAction('ongoing')"><i class="metric-dot ongoing"></i><span>Ongoing</span><strong>{{ caseStats.working }}</strong></button>
+            <button type="button" (click)="quickAction('cases')"><i class="metric-dot completed"></i><span>Completed</span><strong>{{ caseStats.completed }}</strong></button>
+            <button type="button" (click)="quickAction('breached')"><i class="metric-dot breached"></i><span>Breached</span><strong>{{ caseStats.breached }}</strong></button>
           </div>
         </div>
+      </section>
+      <section class="case-flow-summary" aria-label="Case flow summary">
+        <header><div><h2>Case flow</h2><p>Incoming cases, work in progress and completed outcomes</p></div><div class="flow-period"><button type="button" [class.active]="flowPeriod() === 'daily'" (click)="setFlowPeriod('daily')">Daily</button><button type="button" [class.active]="flowPeriod() === 'weekly'" (click)="setFlowPeriod('weekly')">Weekly</button></div></header>
+        <div class="case-flow-chart"><canvas #caseFlowChart></canvas></div>
+        <div class="case-flow-legend"><span><i class="received"></i> Arrived</span><span><i class="ongoing"></i> Ongoing</span><span><i class="completed"></i> Completed</span><small>Hover points for detail</small></div>
+      </section>
       </div>
 
       <!-- ═══ 5. Visual Analytics ═══ -->
-      <div class="section-header">
+      <div class="section-header analytics-heading">
         <div class="section-accent"></div>
         <div>
           <h3>Visual Analytics</h3>
           <p>Supporting detail behind the numbers above</p>
         </div>
+        <button type="button" class="analytics-export" (click)="exportAnalytics()"><mat-icon>download</mat-icon> Export analytics</button>
       </div>
       <div class="analytics-grid">
         <!-- Case Progress Donut Chart -->
-        <mat-card class="chart-card">
+        <mat-card class="chart-card status-duplicate">
           <mat-card-header>
             <mat-card-title>Case Status Distribution</mat-card-title>
             <mat-card-subtitle>Current case breakdown by status</mat-card-subtitle>
@@ -115,19 +81,19 @@
             </div>
             <div class="chart-stats">
               <div class="stat-item">
-                <span class="stat-dot" style="background: #F87171;"></span>
+                <span class="stat-dot" style="background: var(--brand-analytics-light);"></span>
                 <span class="stat-label">Assigned: <strong>{{ caseStats.assigned }}</strong></span>
               </div>
               <div class="stat-item">
-                <span class="stat-dot" style="background: #EF4444;"></span>
+                <span class="stat-dot" style="background: var(--brand-analytics);"></span>
                 <span class="stat-label">Working: <strong>{{ caseStats.working }}</strong></span>
               </div>
               <div class="stat-item">
-                <span class="stat-dot" style="background: #DC2626;"></span>
+                <span class="stat-dot" style="background: var(--brand-analytics);"></span>
                 <span class="stat-label">Completed: <strong>{{ caseStats.completed }}</strong></span>
               </div>
               <div class="stat-item">
-                <span class="stat-dot" style="background: #991B1B;"></span>
+                <span class="stat-dot" style="background: var(--brand-analytics-dark);"></span>
                 <span class="stat-label">Breached: <strong>{{ caseStats.breached }}</strong></span>
               </div>
             </div>
@@ -135,7 +101,7 @@
         </mat-card>
 
         <!-- TODO Progress Donut Chart -->
-        <mat-card class="chart-card">
+        <mat-card class="chart-card todo-analytics">
           <mat-card-header>
             <mat-card-title>TODO Status Distribution</mat-card-title>
             <mat-card-subtitle>Current TODO breakdown by status</mat-card-subtitle>
@@ -146,15 +112,15 @@
             </div>
             <div class="chart-stats">
               <div class="stat-item">
-                <span class="stat-dot" style="background: #F87171;"></span>
+                <span class="stat-dot" style="background: var(--brand-analytics-light);"></span>
                 <span class="stat-label">Open: <strong>{{ todoStats.open }}</strong></span>
               </div>
               <div class="stat-item">
-                <span class="stat-dot" style="background: #DC2626;"></span>
+                <span class="stat-dot" style="background: var(--brand-analytics);"></span>
                 <span class="stat-label">In Progress: <strong>{{ todoStats.inProgress }}</strong></span>
               </div>
               <div class="stat-item">
-                <span class="stat-dot" style="background: #991B1B;"></span>
+                <span class="stat-dot" style="background: var(--brand-analytics-dark);"></span>
                 <span class="stat-label">Completed: <strong>{{ todoStats.completed }}</strong></span>
               </div>
             </div>
@@ -175,7 +141,7 @@
         </mat-card>
 
         <!-- TODO Trend Chart -->
-        <mat-card class="chart-card wide">
+        <mat-card class="chart-card wide todo-analytics">
           <mat-card-header>
             <mat-card-title>TODO Activity Trend</mat-card-title>
             <mat-card-subtitle>Weekly TODO creation and completion trend</mat-card-subtitle>
@@ -190,12 +156,12 @@
         <!-- Performance Chart -->
         <mat-card class="chart-card">
           <mat-card-header>
-            <mat-card-title>Weekly Performance</mat-card-title>
-            <mat-card-subtitle>Cases and TODOs completed per week</mat-card-subtitle>
+            <mat-card-title>SLA risk</mat-card-title>
+            <mat-card-subtitle>Work requiring attention before or after deadline</mat-card-subtitle>
           </mat-card-header>
           <mat-card-content>
             <div class="chart-container-bar">
-              <canvas #performanceChart></canvas>
+              <canvas #slaRiskChart></canvas>
             </div>
           </mat-card-content>
         </mat-card>
@@ -203,12 +169,36 @@
         <!-- Workload Distribution -->
         <mat-card class="chart-card">
           <mat-card-header>
-            <mat-card-title>Team Workload</mat-card-title>
-            <mat-card-subtitle>Tasks assigned per team member</mat-card-subtitle>
+            <mat-card-title>Case aging</mat-card-title>
+            <mat-card-subtitle>Open cases grouped by time since arrival</mat-card-subtitle>
           </mat-card-header>
           <mat-card-content>
             <div class="chart-container-bar">
-              <canvas #workloadChart></canvas>
+              <canvas #agingChart></canvas>
+            </div>
+          </mat-card-content>
+        </mat-card>
+
+        <mat-card class="chart-card">
+          <mat-card-header>
+            <mat-card-title>Assignment health</mat-card-title>
+            <mat-card-subtitle>Assignment coverage across active work</mat-card-subtitle>
+          </mat-card-header>
+          <mat-card-content>
+            <div class="chart-container-bar">
+              <canvas #assignmentChart></canvas>
+            </div>
+          </mat-card-content>
+        </mat-card>
+
+        <mat-card class="chart-card">
+          <mat-card-header>
+            <mat-card-title>Intake sources</mat-card-title>
+            <mat-card-subtitle>Where current cases entered the portal</mat-card-subtitle>
+          </mat-card-header>
+          <mat-card-content>
+            <div class="chart-container-bar">
+              <canvas #sourceChart></canvas>
             </div>
           </mat-card-content>
         </mat-card>
@@ -415,7 +405,7 @@
         <div class="cards-container">
           <mat-card class="case-card">
             <div style="padding: 40px; text-align: center;">
-              <mat-icon style="font-size: 64px; width: 64px; height: 64px; color: #dc2626;">warning</mat-icon>
+              <mat-icon style="font-size: 64px; width: 64px; height: 64px; color: var(--brand-analytics);">warning</mat-icon>
               <h2>Breached Cases</h2>
               <p>View all breached cases here</p>
             </div>
@@ -424,15 +414,5 @@
       </div>
     </div>
 
-    <!-- Todos Tab -->
-    <div *ngIf="activeTab === 'Todos'" class="">
-      <div class="pipeline-section" style="width: 100%;">
-        <div class="cards-container">
-          <mat-card class="case-card">
-            <app-todo></app-todo>
-          </mat-card>
-        </div>
-      </div>
-    </div>
   </div>
 </div>

@@ -4,7 +4,7 @@
 $red:#dc2626; $header-red:#a71131; $black:#000; $green:#10b981; $blue:#3b82f6; $orange:#f59e0b; $pink:#ec4899; $indigo:#4f46e5;
 $text:#111827; $text-2:#4b5563; $muted:#9ca3af; $bg:#f5f5f5; $line:#e5e7eb;
 $shadow:0 1px 3px rgba(0,0,0,.08);
-$grad-tab: linear-gradient(120deg, #E11D48 0%, #BE123C 55%, #9F1239 100%);
+$grad-tab: var(--brand-gradient);
 
 // ── Enterprise design tokens ─────────────────────────────────────────────────
 $line-gray:   #EAEAEA;

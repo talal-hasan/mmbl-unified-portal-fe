@@ -111,6 +111,7 @@ export class CasesComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly casesLoading;
   readonly casesError;
   breachedOnly = signal(false);
+  ongoingOnly = signal(false);
 
   constructor(private casesService: CasesService, private route: ActivatedRoute, private router: Router) {
     this.casesLoading = this.casesService.casesLoading;
@@ -118,7 +119,9 @@ export class CasesComponent implements OnInit, AfterViewInit, OnDestroy {
     this.dataSource = new MatTableDataSource(this.workOrders);
     effect(() => {
       const all = this.casesService.cases();
-      this.workOrders = this.breachedOnly() ? all.filter(w => w.tatBreached) : all;
+      this.workOrders = this.breachedOnly()
+        ? all.filter(w => w.tatBreached)
+        : this.ongoingOnly() ? all.filter(w => w.status === 'Working') : all;
       this.dataSource.data = this.workOrders;
       this.calculateStats();
       this.createProgressChart();
@@ -128,6 +131,7 @@ export class CasesComponent implements OnInit, AfterViewInit, OnDestroy {
   ngOnInit() {
     this.route.queryParamMap.subscribe(params => {
       this.breachedOnly.set(params.get('filter') === 'breached');
+      this.ongoingOnly.set(params.get('filter') === 'ongoing');
     });
     this.casesService.loadConfirmedCases();
     this.calculateStats();

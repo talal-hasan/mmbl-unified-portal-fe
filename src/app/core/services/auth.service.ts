@@ -147,7 +147,7 @@ const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
-  private keycloak = !environment.mockAuth ? inject(Keycloak) : null;
+  private keycloak = !environment.mockAuth && !environment.demoBypassAuth ? inject(Keycloak) : null;
   private http     = inject(HttpClient);
   private router   = inject(Router);
 
@@ -175,7 +175,7 @@ export class AuthService {
 
   // ── Public API ─────────────────────────────────────────────────────────────
 
-  login(email?: string): void {
+  login(email?: string, redirectPath = '/dashboard'): void {
     if (environment.mockAuth) {
       const profile = email
         ? MOCK_USER_PROFILES[email]
@@ -187,11 +187,11 @@ export class AuthService {
         try {
           sessionStorage.setItem('mock-auth-user', JSON.stringify(profile));
         } catch { /* ignore */ }
-        this.router.navigate(['/dashboard']);
+        this.router.navigateByUrl(redirectPath);
       }
     } else {
       this.keycloak?.login({
-        redirectUri: window.location.origin + '/dashboard',
+        redirectUri: window.location.origin + redirectPath,
       });
     }
   }

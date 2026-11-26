@@ -55,6 +55,18 @@ declare global {
       API_URL?:         string;
       API_BASE_URL?:    string;
       MOCK_AUTH?:       string;  // 'true' | 'false'
+      DEMO_BYPASS_AUTH?: string; // 'true' | 'false'
+      BRAND_PROFILE?: string;
+      BRAND_NAME?: string;
+      BRAND_SHORT_NAME?: string;
+      BRAND_PRODUCT_NAME?: string;
+      BRAND_LOGO_URL?: string;
+      BRAND_PRIMARY?: string;
+      BRAND_PRIMARY_DARK?: string;
+      BRAND_ACCENT?: string;
+      BRAND_ANALYTICS?: string;
+      BRAND_ANALYTICS_DARK?: string;
+      BRAND_ANALYTICS_LIGHT?: string;
     };
   }
 }
@@ -82,4 +94,10 @@ export const environment = {
    *   false → app reads the real JWT returned by Keycloak PKCE flow
    */
   mockAuth: env('MOCK_AUTH', 'true') === 'true',
+
+  /**
+   * Demo-only route bypass. It defaults on for local development so the UI can
+   * be reviewed without credentials. Set DEMO_BYPASS_AUTH=false in deployment.
+   */
+  demoBypassAuth: env('DEMO_BYPASS_AUTH', 'true') === 'true',
 };

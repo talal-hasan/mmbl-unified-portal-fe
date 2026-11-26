@@ -10,6 +10,8 @@ import { AuthService, UserRole } from '../services/auth.service';
 import { environment } from '../../../environments/environment';
 
 export const roleGuard: CanActivateFn = async (route, state) => {
+  if (environment.demoBypassAuth) return true;
+
   const authService = inject(AuthService);
   const router      = inject(Router);
 

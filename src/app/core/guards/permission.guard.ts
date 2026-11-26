@@ -10,6 +10,8 @@ import { AuthService, Permission } from '../services/auth.service';
 import { environment } from '../../../environments/environment';
 
 export const permissionGuard: CanActivateFn = async (route, state) => {
+  if (environment.demoBypassAuth) return true;
+
   const authService = inject(AuthService);
   const router      = inject(Router);
 

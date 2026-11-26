@@ -45,6 +45,12 @@ export const routes: Routes = [
 
       // Confirmed Case Queue (active cases)
       {
+        path: 'cms-cases/new',
+        loadComponent: () =>
+          import('./features/cms-case/cms-case.component').then(m => m.CmsCaseComponent),
+      },
+
+      {
         path: 'cases',
         loadComponent: () =>
           import('./features/cases/cases.component').then(m => m.CasesComponent),
@@ -55,13 +61,6 @@ export const routes: Routes = [
         path: 'cases/:caseNo',
         loadComponent: () =>
           import('./features/cases/case-details/case-details').then(m => m.CaseDetails),
-      },
-
-      // Todo
-      {
-        path: 'todos',
-        loadComponent: () =>
-          import('./features/todo/todo').then(m => m.Todo),
       },
 
       // Reports

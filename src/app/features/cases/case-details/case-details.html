@@ -28,9 +28,6 @@
     </div>
 
     <div class="cd-topbar-actions">
-      <button class="cd-btn cd-btn-todo" (click)="openTodoForm()" [disabled]="isClosedCase()">
-        <mat-icon>add_task</mat-icon> Create TODO
-      </button>
       <button class="cd-btn cd-btn-assign" (click)="openAssignDialog()" [disabled]="isClosedCase()">
         <mat-icon>person_add</mat-icon> Assign
       </button>
@@ -86,71 +83,6 @@
     </div>
   </div>
 
-
-  <!-- ═══════════════ TODO FORM OVERLAY ═══════════════ -->
-  <div class="todo-form-overlay" *ngIf="showTodoForm" (click)="closeTodoForm()"></div>
-  <div class="todo-form-panel" *ngIf="showTodoForm">
-    <div class="todo-form-container">
-      <div class="todo-form-header">
-        <div class="header-icon"><mat-icon>task_alt</mat-icon></div>
-        <div class="header-text">
-          <h3>Create TODO from Case</h3>
-          <p>Case: {{ caseNo }} - {{ caseTitle }}</p>
-        </div>
-        <button mat-icon-button (click)="closeTodoForm()" class="close-btn-todo"><mat-icon>close</mat-icon></button>
-      </div>
-
-      <form [formGroup]="todoForm" class="todo-form-content">
-        <mat-form-field appearance="outline" class="full-width">
-          <mat-label>TODO Title</mat-label>
-          <input matInput formControlName="title" placeholder="Enter task title">
-          <mat-icon matPrefix>title</mat-icon>
-          <mat-error *ngIf="todoForm.get('title')?.hasError('required')">Title is required</mat-error>
-        </mat-form-field>
-
-        <mat-form-field appearance="outline" class="full-width">
-          <mat-label>Description</mat-label>
-          <textarea matInput formControlName="description" rows="3" placeholder="Add details about this task"></textarea>
-          <mat-icon matPrefix>description</mat-icon>
-        </mat-form-field>
-
-        <div class="form-row">
-          <mat-form-field appearance="outline" class="half-width">
-            <mat-label>Priority</mat-label>
-            <mat-select formControlName="priority">
-              <mat-option value="Low"><span class="priority-option low"><mat-icon>flag</mat-icon> Low</span></mat-option>
-              <mat-option value="Medium"><span class="priority-option medium"><mat-icon>flag</mat-icon> Medium</span></mat-option>
-              <mat-option value="High"><span class="priority-option high"><mat-icon>flag</mat-icon> High</span></mat-option>
-              <mat-option value="Critical"><span class="priority-option critical"><mat-icon>flag</mat-icon> Critical</span></mat-option>
-            </mat-select>
-            <mat-icon matPrefix>flag</mat-icon>
-          </mat-form-field>
-
-          <mat-form-field appearance="outline" class="half-width">
-            <mat-label>Status</mat-label>
-            <mat-select formControlName="status">
-              <mat-option value="Open">Open</mat-option>
-              <mat-option value="In Progress">In Progress</mat-option>
-            </mat-select>
-            <mat-icon matPrefix>pending_actions</mat-icon>
-          </mat-form-field>
-        </div>
-
-        <mat-form-field appearance="outline" class="full-width">
-          <mat-label>Due Date</mat-label>
-          <input matInput [matDatepicker]="todoPicker" formControlName="dueDate">
-          <mat-icon matPrefix>event</mat-icon>
-          <mat-datepicker-toggle matSuffix [for]="todoPicker"></mat-datepicker-toggle>
-          <mat-datepicker #todoPicker></mat-datepicker>
-        </mat-form-field>
-
-        <div class="form-actions">
-          <button mat-stroked-button type="button" class="cancel-btn" (click)="closeTodoForm()"><mat-icon>close</mat-icon> Cancel</button>
-          <button mat-raised-button type="button" class="submit-btn" [disabled]="!todoForm.valid" (click)="createTodo()"><mat-icon>add_task</mat-icon> Create TODO</button>
-        </div>
-      </form>
-    </div>
-  </div>
 
   <!-- ═══════════════ UPLOAD CONFIRM MODAL ═══════════════ -->
   <div class="modal-overlay" *ngIf="showUploadConfirm" (click)="cancelUpload()"></div>

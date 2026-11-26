@@ -1,0 +1,298 @@
+<main class="cms-case-page">
+  <header class="page-header">
+    <div>
+      <div class="eyebrow"><mat-icon>edit_note</mat-icon> Case intake</div>
+      <h1>Create Manual Case</h1>
+      <p>
+        Capture a customer request or complaint, review it, and submit it into the case workflow.
+      </p>
+    </div>
+    <div class="target-badge"><mat-icon>edit_note</mat-icon> Manual intake</div>
+  </header>
+
+  <ol class="steps" aria-label="Manual case creation steps">
+    <li [class.active]="step() === 1" [class.complete]="step() > 1"><span>1</span> Case details</li>
+    <li [class.active]="step() === 2" [class.complete]="step() > 2">
+      <span>2</span> Review &amp; submit
+    </li>
+    <li [class.active]="step() === 3"><span>3</span> Submitted</li>
+  </ol>
+
+  @if (loading()) {
+    <div class="loading">
+      <mat-spinner diameter="36"></mat-spinner><span>Loading CMS form values…</span>
+    </div>
+  } @else if (lovs(); as catalog) {
+    @if (step() === 1) {
+      <form class="case-form" [formGroup]="form" (ngSubmit)="continueToReview()">
+        <section class="form-section">
+          <div class="section-heading">
+            <mat-icon>description</mat-icon>
+            <div>
+              <h2>Case details</h2>
+              <p>Describe the customer request or complaint.</p>
+            </div>
+          </div>
+          <div class="form-grid">
+            <mat-form-field class="span-2" appearance="outline"
+              ><mat-label>Case subject</mat-label
+              ><input matInput formControlName="subject" maxlength="150" /><mat-hint align="end"
+                >{{ form.controls.subject.value.length }}/150</mat-hint
+              ><mat-error>A case subject is required.</mat-error></mat-form-field
+            >
+            <mat-form-field class="span-2" appearance="outline"
+              ><mat-label>Complaint description</mat-label
+              ><textarea matInput formControlName="description" rows="4" maxlength="2000"></textarea
+              ><mat-error>A complaint description is required.</mat-error></mat-form-field
+            >
+            <mat-form-field appearance="outline"
+              ><mat-label>Customer name</mat-label
+              ><input matInput formControlName="customerName" /><mat-error
+                >Customer name is required.</mat-error
+              ></mat-form-field
+            >
+            <mat-form-field appearance="outline"
+              ><mat-label>CNIC</mat-label
+              ><input matInput formControlName="cnic" placeholder="00000-0000000-0"
+            /></mat-form-field>
+            <mat-form-field appearance="outline"
+              ><mat-label>Mobile number</mat-label
+              ><input matInput formControlName="mobileNumber" placeholder="03xx-xxxxxxx"
+            /></mat-form-field>
+          </div>
+        </section>
+
+        <section class="form-section">
+          <div class="section-heading">
+            <mat-icon>category</mat-icon>
+            <div>
+              <h2>Case classification</h2>
+              <p>Classify the case to support consistent routing and reporting.</p>
+            </div>
+          </div>
+          <div class="form-grid">
+            <mat-form-field appearance="outline"
+              ><mat-label>Activity nature</mat-label
+              ><mat-select formControlName="activityNature">
+                @for (item of catalog.activityNatures; track item.value) {
+                  <mat-option [value]="item.value">{{ item.label }}</mat-option>
+                }</mat-select
+              ><mat-error>Required</mat-error></mat-form-field
+            >
+            <mat-form-field appearance="outline"
+              ><mat-label>Platform</mat-label
+              ><mat-select formControlName="platform">
+                @for (item of catalog.platforms; track item) {
+                  <mat-option [value]="item">{{ item }}</mat-option>
+                }</mat-select
+              ><mat-error>Required</mat-error></mat-form-field
+            >
+            <mat-form-field appearance="outline"
+              ><mat-label>Complaint type</mat-label
+              ><mat-select
+                formControlName="complaintType"
+                (selectionChange)="onComplaintTypeChanged()"
+              >
+                @for (item of catalog.complaintTypes; track item.value) {
+                  <mat-option [value]="item.value">{{ item.label }}</mat-option>
+                }</mat-select
+              ><mat-error>Required</mat-error></mat-form-field
+            >
+            <mat-form-field appearance="outline"
+              ><mat-label>Complaint sub type</mat-label
+              ><mat-select
+                formControlName="complaintSubType"
+                (selectionChange)="onComplaintSubTypeChanged()"
+                [disabled]="!form.controls.complaintType.value"
+              >
+                @for (item of subTypes; track item.value) {
+                  <mat-option [value]="item.value">{{ item.label }}</mat-option>
+                }</mat-select
+              ><mat-error>Required</mat-error></mat-form-field
+            >
+          </div>
+        </section>
+
+        <section class="form-section">
+          <div class="section-heading">
+            <mat-icon>place</mat-icon>
+            <div>
+              <h2>Context and routing</h2>
+              <p>Capture the source and context needed to route this case correctly.</p>
+            </div>
+          </div>
+          <div class="form-grid">
+            <mat-form-field appearance="outline"
+              ><mat-label>Source</mat-label
+              ><mat-select formControlName="channel" (selectionChange)="onSourceChanged()">
+                @for (item of catalog.sources; track item.value) {
+                  <mat-option [value]="item.value">{{ item.label }}</mat-option>
+                }</mat-select
+              ><mat-error>Required</mat-error></mat-form-field
+            >
+            <mat-form-field appearance="outline"
+              ><mat-label>Location</mat-label
+              ><mat-select formControlName="location" [disabled]="!form.controls.channel.value">
+                @for (item of locations; track item.value) {
+                  <mat-option [value]="item.value">{{ item.label }}</mat-option>
+                }</mat-select
+              ><mat-error>Required</mat-error></mat-form-field
+            >
+            <mat-form-field appearance="outline"
+              ><mat-label>City</mat-label
+              ><mat-select formControlName="city">
+                @for (item of catalog.cities; track item.value) {
+                  <mat-option [value]="item.value">{{ item.label }}</mat-option>
+                }</mat-select
+              ><mat-error>Required</mat-error></mat-form-field
+            >
+            <mat-form-field appearance="outline"
+              ><mat-label>Gender</mat-label
+              ><mat-select formControlName="gender"
+                ><mat-option value="">Not specified</mat-option>
+                @for (item of catalog.genders; track item.value) {
+                  <mat-option [value]="item.value">{{ item.label }}</mat-option>
+                }
+              </mat-select></mat-form-field
+            >
+            <mat-form-field appearance="outline"
+              ><mat-label>Geographic concentration</mat-label
+              ><mat-select formControlName="geographicConcentration"
+                ><mat-option value="">Not specified</mat-option>
+                @for (item of catalog.geographicConcentrations; track item.value) {
+                  <mat-option [value]="item.value">{{ item.label }}</mat-option>
+                }
+              </mat-select></mat-form-field
+            >
+            <mat-form-field appearance="outline"
+              ><mat-label>Suggested support team</mat-label
+              ><mat-select formControlName="supportTeam"
+                ><mat-option value="">No selection</mat-option>
+                @for (item of supportTeams; track item.value) {
+                  <mat-option [value]="item.value">{{ item.label }}</mat-option>
+                }
+              </mat-select></mat-form-field
+            >
+            <mat-form-field appearance="outline"
+              ><mat-label>Department</mat-label
+              ><mat-select formControlName="department"
+                ><mat-option value="">No selection</mat-option>
+                @for (item of catalog.departments; track item.value) {
+                  <mat-option [value]="item.value">{{ item.label }}</mat-option>
+                }
+              </mat-select></mat-form-field
+            >
+          </div>
+        </section>
+
+        @if (sla; as policy) {
+          <aside class="sla-panel">
+            <mat-icon>schedule</mat-icon>
+            <div>
+              <strong
+                >Derived CMS SLA: {{ policy.priorityTitle }} · {{ policy.priorityLevel }}</strong
+              ><span
+                >Maximum resolution: {{ policy.maxResolveMinutes }} minutes. Escalations:
+                {{ policy.escalationMinutes.join(', ') }} minutes.</span
+              >
+            </div>
+          </aside>
+        }
+        <div class="actions">
+          <button mat-stroked-button type="button" (click)="saveDraft()" [disabled]="submitting()">
+            Save portal draft</button
+          ><button mat-flat-button class="primary" type="submit" [disabled]="submitting()">
+            Review case <mat-icon>arrow_forward</mat-icon>
+          </button>
+        </div>
+      </form>
+    }
+
+    @if (step() === 2) {
+      <section class="review-card">
+        <div class="section-heading">
+          <mat-icon>fact_check</mat-icon>
+          <div>
+            <h2>Review case</h2>
+            <p>Confirm the details before the case is created.</p>
+          </div>
+        </div>
+        <div class="review-grid">
+          <div>
+            <span>Subject</span><strong>{{ form.controls.subject.value }}</strong>
+          </div>
+          <div>
+            <span>Customer</span><strong>{{ form.controls.customerName.value }}</strong>
+          </div>
+          <div>
+            <span>Platform</span><strong>{{ form.controls.platform.value }}</strong>
+          </div>
+          <div>
+            <span>Classification</span
+            ><strong
+              >{{ form.controls.complaintType.value }} /
+              {{ form.controls.complaintSubType.value }}</strong
+            >
+          </div>
+          <div>
+            <span>Source / location</span
+            ><strong>{{ form.controls.channel.value }} / {{ form.controls.location.value }}</strong>
+          </div>
+          <div>
+            <span>CMS support team</span
+            ><strong>{{ form.controls.supportTeam.value || 'Not selected' }}</strong>
+          </div>
+        </div>
+        <div class="review-description">
+          <span>Description</span>
+          <p>{{ form.controls.description.value }}</p>
+        </div>
+        <div class="actions">
+          <button mat-stroked-button type="button" (click)="step.set(1)" [disabled]="submitting()">
+            Back to edit</button
+          ><button
+            mat-flat-button
+            class="primary"
+            type="button"
+            (click)="submitToCms()"
+            [disabled]="submitting()"
+          >
+            @if (submitting()) {
+              <mat-spinner diameter="18"></mat-spinner>
+            } @else {
+              Create case <mat-icon>send</mat-icon>
+            }
+          </button>
+        </div>
+      </section>
+    }
+
+    @if (step() === 3 && submitted(); as result) {
+      <section class="success-card">
+        <mat-icon>task_alt</mat-icon>
+        <h2>Manual case created</h2>
+        <p>
+          The POC gateway created an external CMS reference. In production, this response will come
+          from the CMS API.
+        </p>
+        <div class="result-grid">
+          <div>
+            <span>Portal draft</span><strong>{{ result.portalDraftId }}</strong>
+          </div>
+          <div>
+            <span>Case ID</span><strong>{{ result.externalCaseId }}</strong>
+          </div>
+          <div>
+            <span>Integration status</span><strong>{{ result.integrationStatus }}</strong>
+          </div>
+          <div>
+            <span>CMS status</span><strong>{{ result.externalStatus }}</strong>
+          </div>
+        </div>
+        <button mat-flat-button class="primary" type="button" (click)="startOver()">
+          Create another manual case
+        </button>
+      </section>
+    }
+  }
+</main>

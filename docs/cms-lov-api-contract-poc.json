@@ -1,0 +1,201 @@
+{
+  "purpose": "POC contract for the CMS Create Case form lookup values. The value under responseBody is the exact payload the current frontend expects from its future CMS LOV endpoint.",
+  "proposedEndpoint": {
+    "method": "GET",
+    "path": "/case-management/cms/lovs",
+    "notes": [
+      "Return active values only.",
+      "Do not return Jazz Cash in platforms for this CMS endpoint; it belongs to the ServiceNow flow.",
+      "Keys in complaintSubTypesByType and slaByClassification are CMS display values at POC stage. Replace with stable IDs when the CMS API exposes them."
+    ]
+  },
+  "responseBody": {
+    "activityNatures": [
+      { "value": "Complaints", "label": "Complaints" },
+      { "value": "Inquiry", "label": "Inquiry" },
+      { "value": "Request", "label": "Request" }
+    ],
+    "platforms": ["MMBL", "Islamic Banking"],
+    "sources": [
+      { "value": "Branch", "label": "Branch" },
+      { "value": "Call Center", "label": "Call Center" },
+      { "value": "Facebook", "label": "Facebook" },
+      { "value": "WhatsApp", "label": "WhatsApp" }
+    ],
+    "locationsBySource": {
+      "Branch": [
+        { "value": "Faisalabad", "label": "Faisalabad" },
+        { "value": "Islamabad", "label": "Islamabad" },
+        { "value": "Karachi", "label": "Karachi" },
+        { "value": "Lahore", "label": "Lahore" },
+        { "value": "Multan", "label": "Multan" },
+        { "value": "Peshawar", "label": "Peshawar" }
+      ],
+      "Call Center": [
+        { "value": "Head Office", "label": "Head Office" },
+        { "value": "Call Center", "label": "Call Center" }
+      ],
+      "Facebook": [{ "value": "Head Office", "label": "Head Office" }],
+      "WhatsApp": [
+        { "value": "Head Office", "label": "Head Office" },
+        { "value": "Call Center", "label": "Call Center" }
+      ]
+    },
+    "cities": [
+      { "value": "Faisalabad", "label": "Faisalabad" },
+      { "value": "Islamabad", "label": "Islamabad" },
+      { "value": "Karachi", "label": "Karachi" },
+      { "value": "Lahore", "label": "Lahore" },
+      { "value": "Multan", "label": "Multan" },
+      { "value": "Peshawar", "label": "Peshawar" }
+    ],
+    "genders": [
+      { "value": "Female", "label": "Female" },
+      { "value": "Male", "label": "Male" }
+    ],
+    "geographicConcentrations": [
+      { "value": "Rural", "label": "Rural" },
+      { "value": "Urban", "label": "Urban" }
+    ],
+    "complaintTypes": [
+      { "value": "Account Maintenance", "label": "Account Maintenance" },
+      { "value": "Agricultural Loans", "label": "Agricultural Loans" },
+      { "value": "ATM / Debit Card", "label": "ATM / Debit Card" },
+      { "value": "Auto Loan", "label": "Auto Loan" },
+      { "value": "BB Transactions", "label": "BB Transactions" },
+      { "value": "Branch Services", "label": "Branch Services" },
+      { "value": "E-banking (Dost Internet Banking)", "label": "E-banking (Dost Internet Banking)" },
+      { "value": "Home Remittance", "label": "Home Remittance" },
+      { "value": "IBFT", "label": "IBFT" },
+      { "value": "Loan/Credit Products", "label": "Loan/Credit Products" },
+      { "value": "Payment Gateway", "label": "Payment Gateway" },
+      { "value": "RAAST Services", "label": "RAAST Services" }
+    ],
+    "complaintSubTypesByType": {
+      "Account Maintenance": [
+        { "value": "Account Opening issues", "label": "Account Opening issues" },
+        { "value": "Data/ Record Updation issues", "label": "Data/ Record Updation issues" },
+        { "value": "Dormant account/ activation issues/ Biometrics", "label": "Dormant account/ activation issues/ Biometrics" }
+      ],
+      "Agricultural Loans": [
+        { "value": "eCIB issues", "label": "eCIB issues" },
+        { "value": "Loan Processing issues", "label": "Loan Processing issues" },
+        { "value": "Recovery/ Repayment issues", "label": "Recovery/ Repayment issues" }
+      ],
+      "ATM / Debit Card": [
+        { "value": "Activation Issues", "label": "Activation Issues" },
+        { "value": "Captured Card", "label": "Captured Card" },
+        { "value": "Faulty Card", "label": "Faulty Card" },
+        { "value": "Non Payment of Cash", "label": "Non Payment of Cash" },
+        { "value": "Withdrawal Disputes Re-Opening", "label": "Withdrawal Disputes Re-Opening" }
+      ],
+      "Auto Loan": [
+        { "value": "Auction issues", "label": "Auction issues" },
+        { "value": "Insurance related issues", "label": "Insurance related issues" },
+        { "value": "NOC/ Loan clearance issues", "label": "NOC/ Loan clearance issues" }
+      ],
+      "BB Transactions": [
+        { "value": "IBFT Issues", "label": "IBFT Issues" },
+        { "value": "Payment Issues", "label": "Payment Issues" },
+        { "value": "UBP/Load Payments", "label": "UBP/Load Payments" }
+      ],
+      "Branch Services": [
+        { "value": "Account Maintenance", "label": "Account Maintenance" },
+        { "value": "Service Issues", "label": "Service Issues" },
+        { "value": "Staff Behavior", "label": "Staff Behavior" }
+      ],
+      "E-banking (Dost Internet Banking)": [
+        { "value": "Activation / Deactivation Issues", "label": "Activation / Deactivation Issues" },
+        { "value": "Technical Issue", "label": "Technical Issue" },
+        { "value": "OTP delivery issues", "label": "OTP delivery issues" }
+      ],
+      "Home Remittance": [
+        { "value": "Delayed payments", "label": "Delayed payments" },
+        { "value": "Payment Issues", "label": "Payment Issues" },
+        { "value": "Return/ claim relates issues", "label": "Return/ claim relates issues" }
+      ],
+      "IBFT": [
+        { "value": "IBFT Dispute Reopening", "label": "IBFT Dispute Reopening" },
+        { "value": "Fund Transfer/IBFT", "label": "Fund Transfer/IBFT" },
+        { "value": "RAAST Dispute", "label": "RAAST Dispute" }
+      ],
+      "Loan/Credit Products": [
+        { "value": "Loan Processing issues", "label": "Loan Processing issues" },
+        { "value": "NOC/ Loan clearance issues", "label": "NOC/ Loan clearance issues" },
+        { "value": "Recovery/ Repayment issues", "label": "Recovery/ Repayment issues" }
+      ],
+      "Payment Gateway": [
+        { "value": "Daraz", "label": "Daraz" },
+        { "value": "Online Collection", "label": "Online Collection" },
+        { "value": "Other Merchant Payments", "label": "Other Merchant Payments" }
+      ],
+      "RAAST Services": [
+        { "value": "RAAST Dispute", "label": "RAAST Dispute" },
+        { "value": "RAAST ID linking/ Delinking Issue", "label": "RAAST ID linking/ Delinking Issue" },
+        { "value": "RAAST Dispute Reopening", "label": "RAAST Dispute Reopening" }
+      ]
+    },
+    "supportTeamsByClassification": {
+      "ATM / Debit Card::Faulty Card": [
+        { "value": "DRU", "label": "DRU" },
+        { "value": "FRM", "label": "FRM" },
+        { "value": "Call Centre", "label": "Call Centre" }
+      ],
+      "ATM / Debit Card::Non Payment of Cash": [
+        { "value": "DRU", "label": "DRU" },
+        { "value": "CFC", "label": "CFC" }
+      ],
+      "E-banking (Dost Internet Banking)::Technical Issue": [
+        { "value": "DevOps", "label": "DevOps" },
+        { "value": "DRU", "label": "DRU" }
+      ],
+      "Home Remittance::Payment Issues": [{ "value": "Home Remittance", "label": "Home Remittance" }],
+      "RAAST Services::RAAST Dispute": [
+        { "value": "BBCR Team", "label": "BBCR Team" },
+        { "value": "Complaint Management Unit", "label": "Complaint Management Unit" }
+      ]
+    },
+    "departments": [
+      { "value": "Complaint Management unit", "label": "Complaint Management unit" },
+      { "value": "Compliance", "label": "Compliance" },
+      { "value": "DRU", "label": "DRU" },
+      { "value": "FRM", "label": "FRM" },
+      { "value": "Home Remittance", "label": "Home Remittance" },
+      { "value": "Information Technology", "label": "Information Technology" },
+      { "value": "OPS POC", "label": "OPS POC" },
+      { "value": "Risk Management", "label": "Risk Management" }
+    ],
+    "slaByClassification": {
+      "ATM / Debit Card::Faulty Card": {
+        "priorityTitle": "3 Days",
+        "priorityLevel": "Minor",
+        "maxResolveMinutes": 1530,
+        "escalationMinutes": [1532, 2552, 3572, 5102]
+      },
+      "ATM / Debit Card::Non Payment of Cash": {
+        "priorityTitle": "4 Days",
+        "priorityLevel": "Minor",
+        "maxResolveMinutes": 2040,
+        "escalationMinutes": [2042, 3062, 4082, 5612]
+      },
+      "E-banking (Dost Internet Banking)::Technical Issue": {
+        "priorityTitle": "7 Days",
+        "priorityLevel": "Minor",
+        "maxResolveMinutes": 3570,
+        "escalationMinutes": [3572, 4592, 5612, 7142]
+      },
+      "Home Remittance::Payment Issues": {
+        "priorityTitle": "3 Days",
+        "priorityLevel": "Minor",
+        "maxResolveMinutes": 1530,
+        "escalationMinutes": [1532, 2552, 3572, 5102]
+      },
+      "RAAST Services::RAAST Dispute": {
+        "priorityTitle": "7 Days",
+        "priorityLevel": "Minor",
+        "maxResolveMinutes": 3570,
+        "escalationMinutes": [3572, 4592, 5612, 7142]
+      }
+    }
+  }
+}

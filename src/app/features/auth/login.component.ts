@@ -1,7 +1,7 @@
 import { Component, inject, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -15,6 +15,7 @@ import { MatSnackBarModule, MatSnackBar } from '@angular/material/snack-bar';
 import { AuthService } from '../../core/services/auth.service';
 import { MOCK_LOGIN_ACCOUNTS } from '../../core/mock/mock-auth.data';
 import { environment } from '../../../environments/environment';
+import { BrandingService } from '../../core/services/branding.service';
 
 @Component({
   selector: 'app-login',
@@ -37,9 +38,11 @@ import { environment } from '../../../environments/environment';
 })
 export class LoginComponent implements OnInit {
   private router      = inject(Router);
+  private route       = inject(ActivatedRoute);
   private fb          = inject(FormBuilder);
   private authService = inject(AuthService);
   private snackBar    = inject(MatSnackBar);
+  brandingService = inject(BrandingService);
 
   /** Expose to template so the HTML can toggle between mock/SSO UI */
   isMockMode = environment.mockAuth;
@@ -60,7 +63,7 @@ export class LoginComponent implements OnInit {
   ngOnInit(): void {
     // Already authenticated? Skip the login page
     if (this.authService.authenticated()) {
-      this.router.navigate(['/dashboard']);
+      this.router.navigateByUrl(this.returnUrl);
     }
   }
 
@@ -86,7 +89,7 @@ export class LoginComponent implements OnInit {
         }
 
         // authService.login() picks the mock profile for this email
-        this.authService.login(email!);
+        this.authService.login(email!, this.returnUrl);
         this.isLoading.set(false);
       }, 800);
 
@@ -104,6 +107,11 @@ export class LoginComponent implements OnInit {
 
   togglePasswordVisibility(): void {
     this.hidePassword.set(!this.hidePassword());
+  }
+
+  private get returnUrl(): string {
+    const requested = this.route.snapshot.queryParamMap.get('returnUrl') ?? '/dashboard';
+    return requested.startsWith('/') && !requested.startsWith('//') ? requested : '/dashboard';
   }
 }
 

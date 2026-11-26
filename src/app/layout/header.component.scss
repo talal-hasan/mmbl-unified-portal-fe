@@ -1,8 +1,8 @@
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@500;600;700&display=swap');
 
 // ── Tokens ────────────────────────────────────────────────────────────────────
-$grad: linear-gradient(120deg, #E11D48 0%, #7C3AED 52%, #2563EB 100%);
-$grad-active-tab: linear-gradient(120deg, #E11D48 0%, #BE123C 55%, #9F1239 100%);
+$grad: var(--brand-gradient);
+$grad-active-tab: var(--brand-gradient);
 $white:    #ffffff;
 $gray-50:  #F9FAFB;
 $gray-100: #F3F4F6;
@@ -11,10 +11,10 @@ $gray-400: #9CA3AF;
 $gray-500: #6B7280;
 $gray-600: #4B5563;
 $gray-900: #111827;
-$red:      #E11D48;
+$red:      var(--brand-primary);
 
 // ── Header Shell — transparent, blends with body ──────────────────────────────
-.mmbl-header {
+.app-header {
   display: flex;
   align-items: center;
   height: 64px;
@@ -29,6 +29,8 @@ $red:      #E11D48;
   z-index: 100;
   font-family: 'DM Sans', sans-serif;
 }
+
+.brand-image { width: 34px; height: 34px; object-fit: contain; border-radius: 7px; }
 
 // ── Logo ──────────────────────────────────────────────────────────────────────
 .header-logo {
@@ -149,7 +151,7 @@ $red:      #E11D48;
     background: $grad-active-tab;
     color: $white;
     border-color: transparent;
-    box-shadow: 0 4px 14px rgba(225, 29, 72, 0.35);
+    box-shadow: 0 4px 14px color-mix(in srgb, var(--brand-analytics) 35%, transparent);
 
     .chip-icon { color: $white; }
     .chip-badge { background: rgba(255,255,255,0.25); color: $white; }
@@ -321,7 +323,7 @@ $red:      #E11D48;
 
 // ── Responsive ────────────────────────────────────────────────────────────────
 @media (max-width: 768px) {
-  .mmbl-header { padding: 0 12px; height: 58px; }
+  .app-header { padding: 0 12px; height: 58px; }
   .header-logo { margin-right: 14px; }
   .chip-label  { display: none; } // icon-only chips on mobile
   .nav-chip    { padding: 8px 12px; }

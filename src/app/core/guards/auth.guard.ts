@@ -11,13 +11,17 @@ import { AuthService, UserRole } from '../services/auth.service';
 import { environment } from '../../../environments/environment';
 
 export const authGuard: CanActivateFn = async (route, state) => {
+  // Deliberately evaluated before Keycloak injection: demo reviews must not
+  // trigger an SSO redirect or require a running identity provider.
+  if (environment.demoBypassAuth) return true;
+
   const authService = inject(AuthService);
   const router      = inject(Router);
 
   // ── MOCK MODE ──────────────────────────────────────────────────────────────
   if (environment.mockAuth) {
     if (authService.authenticated()) return true;
-    router.navigate(['/login']);
+    router.navigate(['/login'], { queryParams: { returnUrl: state.url } });
     return false;
   }
 
@@ -38,6 +42,8 @@ export const authGuard: CanActivateFn = async (route, state) => {
  */
 export const roleGuard = (allowedRoles: UserRole[]): CanActivateFn => {
   return async (route, state) => {
+    if (environment.demoBypassAuth) return true;
+
     const authService = inject(AuthService);
     const router      = inject(Router);
 
