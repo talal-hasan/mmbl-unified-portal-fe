@@ -124,7 +124,8 @@ export class CasesService {
 
   /** List-endpoint mapping — placeholder fields flagged below get overwritten once the detail page loads real data */
   private mapToWorkOrder(c: ConfirmedCaseApi): WorkOrder {
-    return {
+    const closed = (c.status ?? 'CONFIRMED').toUpperCase() === 'CLOSED';
+    const workOrder: WorkOrder = {
       id: c.id,
       wo: c.id,
       title: c.subject || '(no subject)',
@@ -144,6 +145,10 @@ export class CasesService {
       tatRemaining: '—',
       tatBreached: false,
     };
+    // CLOSED is the authoritative lifecycle status from the list API. Mirror
+    // it in the internal workflow field used by dashboards and reports.
+    if (closed) workOrder.status = 'Completed';
+    return workOrder;
   }
 
   private formatListDate(iso: string): string {

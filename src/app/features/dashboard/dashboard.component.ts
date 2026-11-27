@@ -152,9 +152,13 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
     return {
       assigned:  cases.filter(c => c.status === 'Assigned').length,
       working:   cases.filter(c => c.status === 'Working').length,
-      completed: cases.filter(c => c.status === 'Completed').length,
+      completed: cases.filter(c => this.isCompletedCase(c)).length,
       breached:  cases.filter(c => c.status === 'Breached' || c.tatBreached).length,
     };
+  }
+
+  private isCompletedCase(caseItem: { status: string; caseStatus?: string }): boolean {
+    return caseItem.status === 'Completed' || caseItem.caseStatus?.toUpperCase() === 'CLOSED';
   }
 
   get pendingDrafts(): number {
@@ -198,7 +202,7 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   get highPriorityCount(): number {
-    return this.casesService.cases().filter(c => c.priority === 'High' && c.status !== 'Completed').length;
+    return this.casesService.cases().filter(c => c.priority === 'High' && !this.isCompletedCase(c)).length;
   }
 
   get nearingBreachCount(): number {
@@ -235,7 +239,7 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
   get staleCases() {
     const cutoff = Date.now() - 48 * 60 * 60 * 1000;
     return this.casesService.cases().filter(c => {
-      if (c.status === 'Completed') return false;
+      if (this.isCompletedCase(c)) return false;
       const ts = c.startDateRaw ? new Date(c.startDateRaw).getTime() : null;
       return ts !== null && ts < cutoff;
     });
@@ -498,7 +502,7 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
     const cases = this.casesService.cases();
     const keyFor = (value: string | undefined) => value ? value.slice(0, daily ? 10 : 7) : '';
     const arrived = buckets.map(bucket => cases.filter(item => keyFor(item.startDateRaw) === bucket.key).length);
-    const completed = buckets.map(bucket => cases.filter(item => keyFor(item.startDateRaw) === bucket.key && item.status === 'Completed').length);
+    const completed = buckets.map(bucket => cases.filter(item => keyFor(item.startDateRaw) === bucket.key && this.isCompletedCase(item)).length);
     const ongoing = buckets.map((_, index) => Math.max(0, this.caseStats.working - (bucketCount - index - 1)));
     const colors = this.chartColors(3);
     const chart = new Chart(ctx, {
@@ -715,7 +719,7 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
       cases.filter(c => (c.startDateRaw ?? '').slice(0, 10) === day.key).length
     );
     const completed = days.map(day =>
-      cases.filter(c => (c.startDateRaw ?? '').slice(0, 10) === day.key && c.status === 'Completed').length
+      cases.filter(c => (c.startDateRaw ?? '').slice(0, 10) === day.key && this.isCompletedCase(c)).length
     );
 
     return { labels: days.map(d => d.label), received, completed };
@@ -928,7 +932,7 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
   private createSlaRiskChart(): void {
     const ctx = this.slaRiskChart?.nativeElement.getContext('2d');
     if (!ctx) return;
-    const open = this.casesService.cases().filter(item => item.status !== 'Completed');
+    const open = this.casesService.cases().filter(item => !this.isCompletedCase(item));
     const breached = open.filter(item => item.tatBreached || item.status === 'Breached').length;
     const highPriority = open.filter(item => item.priority === 'High' && !(item.tatBreached || item.status === 'Breached')).length;
     const onTrack = Math.max(0, open.length - breached - highPriority);
@@ -945,7 +949,7 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
     if (!ctx) return;
     const now = Date.now();
     const values = [0, 0, 0, 0];
-    this.casesService.cases().filter(item => item.status !== 'Completed').forEach(item => {
+    this.casesService.cases().filter(item => !this.isCompletedCase(item)).forEach(item => {
       const age = item.startDateRaw ? (now - new Date(item.startDateRaw).getTime()) / 86400000 : 0;
       const index = age <= 0 ? 0 : age <= 2 ? 1 : age <= 7 ? 2 : 3;
       values[index]++;
@@ -961,7 +965,7 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy {
   private createAssignmentHealthChart(): void {
     const ctx = this.assignmentChart?.nativeElement.getContext('2d');
     if (!ctx) return;
-    const active = this.casesService.cases().filter(item => item.status !== 'Completed');
+    const active = this.casesService.cases().filter(item => !this.isCompletedCase(item));
     const unassigned = active.filter(item => !item.assignedTo?.name || item.assignedTo.name === 'Unassigned').length;
     const chart = new Chart(ctx, {
       type: 'doughnut',

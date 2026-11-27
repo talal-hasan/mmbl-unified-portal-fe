@@ -164,7 +164,7 @@ export class CasesComponent implements OnInit, AfterViewInit, OnDestroy {
   calculateStats() {
     this.stats.assigned = this.workOrders.filter(w => w.status === 'Assigned').length;
     this.stats.working = this.workOrders.filter(w => w.status === 'Working').length;
-    this.stats.completed = this.workOrders.filter(w => w.status === 'Completed').length;
+    this.stats.completed = this.workOrders.filter(w => w.status === 'Completed' || w.caseStatus === 'Closed').length;
     this.stats.breached = this.workOrders.filter(w => w.status === 'Breached').length;
   }
 
